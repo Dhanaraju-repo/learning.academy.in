@@ -1,0 +1,693 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.practice-appearance-dark, .practice-appearance-dark *));
+
+/* 
+ * HIGH-SPEED PERFORMANCE & BEST TRANSITIONS ENGINE
+ */
+
+*, *::before, *::after {
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  touch-action: manipulation;
+  text-rendering: auto;
+  font-variant-ligatures: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+body {
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: linear-gradient(135deg, #d8e5ff 0%, #e7e1ff 50%, #d8f2ff 100%);
+  color: #0f172a;
+}
+
+#root {
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Mobile WebView & Tablet Adaptive Viewport Touch Optimizations */
+html, body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+  max-width: 100vw;
+}
+
+/* Safe area inset helpers for mobile screens */
+.pb-safe {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Native Android/iOS ripple & press state feedback */
+@media (hover: none) and (pointer: coarse) {
+  button:active, a:active {
+    transform: scale(0.985);
+  }
+}
+
+/* Ensure images never cause unwanted horizontal scrolling on mobile */
+img, svg, video, canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Fluid responsive typography helper for mobile screens < 380px */
+@media (max-width: 375px) {
+  .text-responsive-xs {
+    font-size: 0.6875rem !important; /* 11px */
+  }
+  .text-responsive-sm {
+    font-size: 0.75rem !important; /* 12px */
+  }
+}
+
+/* Hide scrollbar while keeping scroll functionality */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Clean transitions without GPU texture memory exhaustion */
+.transform-gpu {
+  backface-visibility: hidden;
+}
+
+.fast-transition {
+  transition: opacity 0.18s ease, 
+              background-color 0.15s ease, 
+              border-color 0.15s ease, 
+              box-shadow 0.18s ease;
+}
+
+.active-press {
+  transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.active-press:active {
+  transform: scale(0.975);
+}
+
+/* 
+ * PREMIUM DARK MODE DESIGN SYSTEM
+ * Highly cohesive, mathematical color overrides for elegant, eyesafe late-night learning.
+ */
+
+:root {
+  /* Daylight soft-tinted design system (no dark backgrounds, no pure #ffffff card/option/screen surfaces) */
+  --bg-primary: #dfe8ff;
+  --bg-secondary: #d3dfff;
+  --card-bg: #eef2ff;
+  --card-bg-elevated: #e6edff;
+  --card-border: #c5d4fa;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --theme-accent: #4f46e5;
+  --theme-glow: rgba(79, 70, 229, 0.18);
+}
+
+/* Explicit theme container transitions without global click flickering */
+.theme-transition {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* ========================================================
+   PREMIUM DAYLIGHT SOFT-TINT THEMES (No dark, no pure white)
+   ======================================================== */
+
+/* 1. SAHARA SUNSET THEME */
+.theme-sahara {
+  --bg-primary: #fff5d9;
+  --bg-secondary: #feebc0;
+  --card-bg: #fff9eb;
+  --card-bg-elevated: #fff3d6;
+  --card-border: #f8d88c;
+  --text-primary: #451a03;
+  --text-secondary: #78350f;
+  --text-muted: #b45309;
+  --theme-accent: #d97706;
+  --theme-glow: rgba(217, 119, 6, 0.22);
+}
+.theme-sahara body,
+.theme-sahara .min-h-screen,
+.theme-sahara .bg-slate-50 {
+  background-color: #fff5d9 !important;
+}
+.theme-sahara .text-indigo-600 {
+  color: #b45309 !important;
+}
+.theme-sahara .border-indigo-500 {
+  border-color: #d97706 !important;
+}
+
+/* 2. CANDY DREAM THEME */
+.theme-candy {
+  --bg-primary: #fdebf5;
+  --bg-secondary: #fbd8ec;
+  --card-bg: #fff3f9;
+  --card-bg-elevated: #fee7f3;
+  --card-border: #f8bedd;
+  --text-primary: #500724;
+  --text-secondary: #831843;
+  --text-muted: #db2777;
+  --theme-accent: #ec4899;
+  --theme-glow: rgba(236, 72, 153, 0.22);
+}
+.theme-candy body,
+.theme-candy .min-h-screen,
+.theme-candy .bg-slate-50 {
+  background-color: #fdebf5 !important;
+}
+.theme-candy .text-indigo-600 {
+  color: #db2777 !important;
+}
+.theme-candy .border-indigo-500 {
+  border-color: #ec4899 !important;
+}
+
+/* 3. SILK & PEARL THEME */
+.theme-silk {
+  --bg-primary: #f4ebff;
+  --bg-secondary: #eadbff;
+  --card-bg: #f8f3ff;
+  --card-bg-elevated: #f1e6ff;
+  --card-border: #ddc5fd;
+  --text-primary: #2e1065;
+  --text-secondary: #581c87;
+  --text-muted: #9333ea;
+  --theme-accent: #9333ea;
+  --theme-glow: rgba(168, 85, 247, 0.2);
+}
+.theme-silk body,
+.theme-silk .min-h-screen,
+.theme-silk .bg-slate-50 {
+  background-color: #f4ebff !important;
+}
+.theme-silk .text-indigo-600 {
+  color: #7e22ce !important;
+}
+.theme-silk .border-indigo-500 {
+  border-color: #a855f7 !important;
+}
+
+/* 4. EMERALD FOREST THEME */
+.theme-emerald {
+  --bg-primary: #e6faf1;
+  --bg-secondary: #d1f5e5;
+  --card-bg: #f0fdf6;
+  --card-bg-elevated: #e1faee;
+  --card-border: #9ee8c8;
+  --text-primary: #022c22;
+  --text-secondary: #064e3b;
+  --text-muted: #059669;
+  --theme-accent: #059669;
+  --theme-glow: rgba(5, 150, 105, 0.22);
+}
+.theme-emerald body,
+.theme-emerald .min-h-screen,
+.theme-emerald .bg-slate-50 {
+  background-color: #e6faf1 !important;
+}
+.theme-emerald .text-indigo-600 {
+  color: #059669 !important;
+}
+.theme-emerald .border-indigo-500 {
+  border-color: #10b981 !important;
+}
+
+/* 5. MIDNIGHT VELVET THEME (Daylight Soft Iris) */
+.theme-midnight {
+  --bg-primary: #eeeaff;
+  --bg-secondary: #e3dcff;
+  --card-bg: #f5f2ff;
+  --card-bg-elevated: #ece6ff;
+  --card-border: #d2c6fe;
+  --text-primary: #1e1b4b;
+  --text-secondary: #4338ca;
+  --text-muted: #6366f1;
+  --theme-accent: #6366f1;
+  --theme-glow: rgba(99, 102, 241, 0.15);
+}
+.theme-midnight body,
+.theme-midnight .min-h-screen {
+  background-color: #eeeaff !important;
+  color: #1e1b4b !important;
+}
+
+/* 6. CYBERPUNK NEON THEME (Daylight Soft Ice Cyan) */
+.theme-cyberpunk {
+  --bg-primary: #e4faff;
+  --bg-secondary: #d0f4fe;
+  --card-bg: #effcff;
+  --card-bg-elevated: #e0f7fe;
+  --card-border: #9be8fa;
+  --text-primary: #083344;
+  --text-secondary: #0e7490;
+  --text-muted: #06b6d4;
+  --theme-accent: #0284c7;
+  --theme-glow: rgba(6, 182, 212, 0.15);
+}
+.theme-cyberpunk body,
+.theme-cyberpunk .min-h-screen {
+  background-color: #e4faff !important;
+  color: #083344 !important;
+}
+
+/* 7. NORDIC FROST THEME */
+.theme-nordic {
+  --bg-primary: #e8f5ff;
+  --bg-secondary: #d8eeff;
+  --card-bg: #f1f9ff;
+  --card-bg-elevated: #e4f3ff;
+  --card-border: #b2dffc;
+  --text-primary: #082f49;
+  --text-secondary: #0369a1;
+  --text-muted: #0284c7;
+  --theme-accent: #0284c7;
+  --theme-glow: rgba(2, 132, 199, 0.2);
+}
+.theme-nordic body,
+.theme-nordic .min-h-screen,
+.theme-nordic .bg-slate-50 {
+  background-color: #e8f5ff !important;
+}
+
+/* Ensure .dark class on root never renders dark surfaces outside Practice Appearance Settings */
+.dark {
+  --bg-primary: #dfe8ff;
+  --bg-secondary: #d3dfff;
+  --card-bg: #eef2ff;
+  --card-bg-elevated: #e6edff;
+  --card-border: #c5d4fa;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+}
+
+/* High-visibility interactive range slider styling for Appearance Studio */
+.studio-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  width: 100%;
+  height: 24px;
+  cursor: pointer;
+}
+.studio-range-slider:focus {
+  outline: none;
+}
+.studio-range-slider::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: transparent;
+}
+.studio-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -6px;
+  border-radius: 9999px;
+  background: #4f46e5;
+  border: 3px solid #eef2ff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.45), 0 0 0 1.5px rgba(79, 70, 229, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.studio-range-slider::-webkit-slider-thumb:hover,
+.studio-range-slider:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 3px 12px rgba(79, 70, 229, 0.55), 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+.studio-range-slider::-moz-range-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: transparent;
+}
+.studio-range-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #4f46e5;
+  border: 3px solid #eef2ff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.45), 0 0 0 1.5px rgba(79, 70, 229, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+/*
+ * GLOBAL NON-WHITE & NON-DARK SURFACE DISCIPLINE
+ * Applies across all screens EXCEPT Practice Appearance Settings & Practice Arena
+ * marked with [data-practice-appearance-zone="true"].
+ */
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/95,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/90,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/85,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/80,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/75,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *).bg-white\/70 {
+  background-color: var(--card-bg, #f4f7ff) !important;
+}
+
+/* Replace dark slate/black/indigo-950 card & option fills (excluding fixed backdrop overlays) */
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-950,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-800,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-stone-900,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-zinc-900,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-gray-900,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-neutral-900,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-indigo-950,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-purple-950 {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+/* Ensure card-like dark surfaces in Admin/sub-views use readable bright royal tint rather than dark charcoal */
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900\/90,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900\/80,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900\/60,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900\/40,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-900\/30,
+:not([data-practice-appearance-zone="true"]):not([data-practice-appearance-zone="true"] *):not(.fixed).bg-slate-950\/60 {
+  background-color: #eef2ff !important;
+  color: #1e1b4b !important;
+  border-color: #c7d2fe !important;
+}
+
+/* KaTeX Math & Fraction Enhancements */
+.katex {
+  font-size: 1.05em;
+  text-rendering: auto;
+}
+
+.katex .frac-line {
+  border-bottom-width: 1.5px !important;
+}
+
+.inline-math-item {
+  vertical-align: middle;
+}
+
+/* Hide any MathML ghost tags to prevent duplicate overlapping text artifacts */
+.katex-mathml {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  width: 0 !important;
+  overflow: hidden !important;
+  position: absolute !important;
+}
+
+/* Protect KaTeX font metrics from custom application fonts */
+.katex, .katex * {
+  font-family: KaTeX_Main, KaTeX_Math, KaTeX_AMS, 'Times New Roman', serif !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  letter-spacing: normal !important;
+}
+
+/*
+ * DYNAMIC TYPOGRAPHY & FONT SYSTEM (English + Telugu Support)
+ */
+
+:root {
+  --app-font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif;
+  --app-line-height: 1.65;
+  --app-font-weight: 400;
+  --mcq-font-scale: 1;
+}
+
+html, body, #root {
+  font-family: var(--app-font-family) !important;
+  line-height: var(--app-line-height);
+  height: auto !important;
+  min-height: 100vh;
+}
+
+/* Ensure font applies dynamically across all components, excluding KaTeX */
+button, input, select, textarea, h1, h2, h3, h4, h5, h6, p, label, div[class*="text-"], .practice-arena-container, span:not(.katex):not(.katex *) {
+  font-family: var(--app-font-family) !important;
+}
+
+/* Clean, artifact-free MCQ scalable text container */
+.mcq-scalable-text {
+  line-height: 1.65 !important;
+  word-break: normal;
+  overflow-wrap: break-word;
+  letter-spacing: normal;
+}
+
+.mcq-scalable-text p,
+.mcq-scalable-text div,
+.mcq-scalable-text span:not(.katex):not(.katex *) {
+  line-height: inherit;
+}
+
+/* Font Family Classes */
+.font-family-default,
+body.font-family-default {
+  --app-font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif;
+}
+
+.font-family-academic-serif,
+body.font-family-academic-serif {
+  --app-font-family: 'Merriweather', 'Noto Sans Telugu', Georgia, serif;
+}
+
+.font-family-dyslexic,
+body.font-family-dyslexic {
+  --app-font-family: 'Atkinson Hyperlegible', 'Plus Jakarta Sans', 'Noto Sans Telugu', system-ui, sans-serif;
+}
+
+.font-family-poppins,
+body.font-family-poppins {
+  --app-font-family: 'Poppins', 'Noto Sans Telugu', system-ui, sans-serif;
+}
+
+.font-family-tech-mono,
+body.font-family-tech-mono {
+  --app-font-family: 'JetBrains Mono', 'Noto Sans Telugu', monospace;
+}
+
+/* Font Size Scales applied globally on root html */
+html.font-scale-small, html.font-scale-small body {
+  font-size: 14px;
+}
+html.font-scale-default, html.font-scale-default body {
+  font-size: 16px;
+}
+html.font-scale-medium, html.font-scale-medium body {
+  font-size: 17.5px;
+}
+html.font-scale-large, html.font-scale-large body {
+  font-size: 19px;
+}
+html.font-scale-xlarge, html.font-scale-xlarge body {
+  font-size: 21px;
+}
+
+/* Line Height Scales */
+html.line-height-compact {
+  --app-line-height: 1.4;
+}
+html.line-height-normal {
+  --app-line-height: 1.6;
+}
+html.line-height-relaxed {
+  --app-line-height: 1.8;
+}
+html.line-height-spacious {
+  --app-line-height: 2.0;
+}
+
+/* Font Weight Settings */
+html.font-weight-regular {
+  --app-font-weight: 400;
+}
+html.font-weight-medium {
+  --app-font-weight: 500;
+}
+html.font-weight-bold {
+  --app-font-weight: 600;
+}
+
+/* Keep Practice Appearance dark mode isolated from global surfaces */
+html.high-contrast-text {
+  --text-primary: #000000;
+}
+
+/* ============================================================================
+   1 + 2 + 4 COMBINED SCREEN OPEN ANIMATION SYSTEM
+   1. Smooth Slide + Fade (translateX: 16px -> 0, opacity: 0 -> 1)
+   2. Gentle Scale-Up & Fade (scale: 0.975 -> 1.0)
+   4. Staggered Card Cascade (35ms sequential card entrance)
+   ============================================================================ */
+@keyframes screenComboEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0) scale(0.975);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes screenComboBack {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0) scale(0.975);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cardCascadeEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.screen-open-combo,
+.animate-in {
+  animation: screenComboEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.screen-open-combo-back {
+  animation: screenComboBack 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+/* 4. Staggered Card Cascade inside opened screens */
+.screen-open-combo > div > *:nth-child(1),
+.screen-open-combo-back > div > *:nth-child(1),
+.screen-open-combo .grid > *:nth-child(1),
+.screen-open-combo-back .grid > *:nth-child(1),
+.animate-in .grid > *:nth-child(1) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+
+.screen-open-combo > div > *:nth-child(2),
+.screen-open-combo-back > div > *:nth-child(2),
+.screen-open-combo .grid > *:nth-child(2),
+.screen-open-combo-back .grid > *:nth-child(2),
+.animate-in .grid > *:nth-child(2) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 35ms both;
+}
+
+.screen-open-combo > div > *:nth-child(3),
+.screen-open-combo-back > div > *:nth-child(3),
+.screen-open-combo .grid > *:nth-child(3),
+.screen-open-combo-back .grid > *:nth-child(3),
+.animate-in .grid > *:nth-child(3) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+.screen-open-combo > div > *:nth-child(4),
+.screen-open-combo-back > div > *:nth-child(4),
+.screen-open-combo .grid > *:nth-child(4),
+.screen-open-combo-back .grid > *:nth-child(4),
+.animate-in .grid > *:nth-child(4) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 105ms both;
+}
+
+.screen-open-combo > div > *:nth-child(5),
+.screen-open-combo-back > div > *:nth-child(5),
+.screen-open-combo .grid > *:nth-child(5),
+.screen-open-combo-back .grid > *:nth-child(5),
+.animate-in .grid > *:nth-child(5) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+.screen-open-combo > div > *:nth-child(6),
+.screen-open-combo-back > div > *:nth-child(6),
+.screen-open-combo .grid > *:nth-child(6),
+.screen-open-combo-back .grid > *:nth-child(6),
+.animate-in .grid > *:nth-child(6) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 175ms both;
+}
+
+.screen-open-combo > div > *:nth-child(7),
+.screen-open-combo-back > div > *:nth-child(7),
+.screen-open-combo .grid > *:nth-child(7),
+.screen-open-combo-back .grid > *:nth-child(7),
+.animate-in .grid > *:nth-child(7) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 210ms both;
+}
+
+.screen-open-combo > div > *:nth-child(8),
+.screen-open-combo-back > div > *:nth-child(8),
+.screen-open-combo .grid > *:nth-child(8),
+.screen-open-combo-back .grid > *:nth-child(8),
+.animate-in .grid > *:nth-child(8) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 245ms both;
+}
+
+.screen-open-combo > div > *:nth-child(n+9),
+.screen-open-combo-back > div > *:nth-child(n+9),
+.screen-open-combo .grid > *:nth-child(n+9),
+.screen-open-combo-back .grid > *:nth-child(n+9),
+.animate-in .grid > *:nth-child(n+9) {
+  animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-open-combo,
+  .screen-open-combo-back,
+  .animate-in,
+  .screen-open-combo > div > *,
+  .screen-open-combo-back > div > *,
+  .screen-open-combo .grid > *,
+  .screen-open-combo-back .grid > *,
+  .animate-in .grid > * {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+

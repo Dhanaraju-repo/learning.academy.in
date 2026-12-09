@@ -1,0 +1,31 @@
+/**
+ * Backward-compatibility bridge forwarding legacy service names to Cloud Firestore.
+ */
+export {
+  syncUserProfileToFirestore as syncUserProfileToSupabase,
+  getUserProfileFromFirestore as getUserProfileFromSupabase,
+  fetchQuestionsFromFirestore as fetchQuestionsFromSupabase,
+  bulkUploadQuestionsToFirestore as bulkUploadQuestionsToSupabase,
+  fetchCurrentAffairsFromFirestore as fetchCurrentAffairsFromSupabase,
+  saveCurrentAffairToFirestore as saveCurrentAffairToSupabase,
+  fetchMockTestsFromFirestore as fetchMockTestsFromSupabase,
+  saveMockTestToFirestore as saveMockTestToSupabase,
+  deleteMockTestFromFirestore,
+  fetchBookmarksFromFirestore as fetchBookmarksFromSupabase,
+  saveBookmarkToFirestore as saveBookmarkToSupabase,
+  deleteBookmarkFromFirestore as deleteBookmarkFromSupabase,
+  recordPurchaseInFirestore as recordPurchaseInSupabase,
+  fetchUserPurchasesFromFirestore as fetchUserPurchasesFromSupabase,
+  syncAppToFirestore as syncAppToSupabase,
+  fetchAppsFromFirestore as fetchAppsFromSupabase,
+  savePosterToFirestore as savePosterToSupabase,
+  fetchPostersFromFirestore as fetchPostersFromSupabase,
+  saveMockTestAttemptToFirestore as saveMockTestAttemptToSupabase,
+  fetchMockTestAttemptsFromFirestore as fetchMockTestAttemptsFromSupabase,
+  recordAuditLogToFirestore as recordAuditLogToSupabase,
+  fetchAuditLogsFromFirestore as fetchAuditLogsFromSupabase,
+  fetchLoginCarouselConfigsFromFirestore as fetchLoginCarouselConfigsFromSupabase,
+  saveLoginCarouselConfigToFirestore as saveLoginCarouselConfigToSupabase,
+  deleteLoginCarouselConfigFromFirestore as deleteLoginCarouselConfigFromSupabase,
+  getResolvedCarouselConfig,
+} from './firestoreService';
