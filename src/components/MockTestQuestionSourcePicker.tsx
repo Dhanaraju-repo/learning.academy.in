@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Sparkles,
   Layers,
+  Crown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -42,6 +43,10 @@ interface MockTestQuestionSourcePickerProps {
   onChange: (next: QuestionSourceSelection) => void;
   compact?: boolean;
   defaultTab?: 'syllabus' | 'current_affairs';
+  firstFreeSubjectId?: string;
+  isAppSubscribed?: boolean;
+  isAdminLoggedIn?: boolean;
+  onOpenSubscriptionPlans?: () => void;
 }
 
 const SUBJECT_CARD_PALETTES = [
@@ -132,8 +137,14 @@ export default function MockTestQuestionSourcePicker({
   onChange,
   compact = false,
   defaultTab = 'syllabus',
+  firstFreeSubjectId = '',
+  isAppSubscribed = true,
+  isAdminLoggedIn = false,
+  onOpenSubscriptionPlans,
 }: MockTestQuestionSourcePickerProps) {
   const [activeTab, setActiveTab] = useState<'syllabus' | 'current_affairs'>(defaultTab);
+  const isSubjectLocked = (sId: string) =>
+    Boolean(!isAdminLoggedIn && !isAppSubscribed && firstFreeSubjectId && sId !== firstFreeSubjectId);
 
   // Active Current Affairs items for this app
   const activeCaItems = useMemo(() => {
@@ -213,6 +224,10 @@ export default function MockTestQuestionSourcePicker({
 
   // Syllabus Toggle Handlers
   const handleToggleSubject = (sId: string) => {
+    if (isSubjectLocked(sId)) {
+      onOpenSubscriptionPlans?.();
+      return;
+    }
     const subj = syllabus.find((s) => s.id === sId);
     const subjUnitIds = (subj?.units || []).map((u) => u.id);
     const subjTopicIds = (subj?.units || []).flatMap((u) => (u.topics || []).map((t) => t.id));
@@ -234,8 +249,8 @@ export default function MockTestQuestionSourcePicker({
   };
 
   const handleSelectAllSubjects = () => {
-    const allIds = syllabus.map((s) => s.id);
-    const allSelected = allIds.length > 0 && allIds.every((id) => selection.subjectIds.includes(id));
+    const unlockedIds = syllabus.filter((s) => !isSubjectLocked(s.id)).map((s) => s.id);
+    const allSelected = unlockedIds.length > 0 && unlockedIds.every((id) => selection.subjectIds.includes(id));
 
     if (allSelected) {
       onChange({
@@ -247,7 +262,7 @@ export default function MockTestQuestionSourcePicker({
     } else {
       onChange({
         ...selection,
-        subjectIds: allIds,
+        subjectIds: unlockedIds,
       });
     }
   };
@@ -376,8 +391,9 @@ export default function MockTestQuestionSourcePicker({
     });
   };
 
+  const unlockedSubjects = syllabus.filter((s) => !isSubjectLocked(s.id));
   const allSubjectsSelected =
-    syllabus.length > 0 && syllabus.every((s) => selection.subjectIds.includes(s.id));
+    unlockedSubjects.length > 0 && unlockedSubjects.every((s) => selection.subjectIds.includes(s.id));
 
   return (
     <div className="space-y-3">
@@ -498,7 +514,15 @@ export default function MockTestQuestionSourcePicker({
                 </>
               ) : (
                 <>
-                  Default: <strong className="text-indigo-900">Full Syllabus Mixed</strong> (or tap any subject below to filter)
+                  {!isAdminLoggedIn && !isAppSubscribed && firstFreeSubjectId ? (
+                    <>
+                      Default: <strong className="text-emerald-800">First Free Subject</strong> (unlimited mock tests)
+                    </>
+                  ) : (
+                    <>
+                      Default: <strong className="text-indigo-900">Full Syllabus Mixed</strong> (or tap any subject below to filter)
+                    </>
+                  )}
                 </>
               )
             ) : hasCaSelected ? (
@@ -554,7 +578,9 @@ export default function MockTestQuestionSourcePicker({
           ) : (
             <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
               {syllabus.map((subject, sIdx) => {
-                const isSubjectSelected = selection.subjectIds.includes(subject.id);
+                const lockedSubj = isSubjectLocked(subject.id);
+                const isFreeSubj = Boolean(firstFreeSubjectId && subject.id === firstFreeSubjectId);
+                const isSubjectSelected = !lockedSubj && selection.subjectIds.includes(subject.id);
                 const subjectUnits = subject.units || [];
                 const subjectQCount = countMaps.bySubject[subject.id] || 0;
                 const selectedUnitsInSubjCount = subjectUnits.filter((u) =>
@@ -576,7 +602,11 @@ export default function MockTestQuestionSourcePicker({
                   <div
                     key={subject.id}
                     className={`rounded-xl border transition-all overflow-hidden shadow-2xs ${
-                      isSubjectSelected ? palette.activeBg : palette.idleBg
+                      lockedSubj
+                        ? 'bg-slate-50/90 border-slate-200 hover:border-amber-300'
+                        : isSubjectSelected
+                          ? palette.activeBg
+                          : palette.idleBg
                     }`}
                   >
                     {/* Subject Header */}
@@ -588,12 +618,16 @@ export default function MockTestQuestionSourcePicker({
                       >
                         <div
                           className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border transition-all font-extrabold text-[11px] tabular-nums mt-0.5 sm:mt-0 ${
-                            isSubjectSelected
-                              ? `${palette.badgeBg} border-transparent shadow-2xs`
-                              : 'bg-white/95 border-slate-300 text-slate-800'
+                            lockedSubj
+                              ? 'bg-amber-100 border-amber-300 text-amber-700'
+                              : isSubjectSelected
+                                ? `${palette.badgeBg} border-transparent shadow-2xs`
+                                : 'bg-white/95 border-slate-300 text-slate-800'
                           }`}
                         >
-                          {isSubjectSelected ? (
+                          {lockedSubj ? (
+                            <Crown className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+                          ) : isSubjectSelected ? (
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
                           ) : (
                             <span>{sIdx + 1}</span>
@@ -601,8 +635,15 @@ export default function MockTestQuestionSourcePicker({
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="text-xs sm:text-sm font-black text-slate-900 leading-snug break-words">
-                            {subject.name}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug break-words">
+                              {subject.name}
+                            </span>
+                            {isFreeSubj && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider shrink-0">
+                                Free • Unlimited
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-700 tabular-nums">
                             <span className="px-2 py-0.5 rounded-md bg-white/85 border border-slate-200/90 text-slate-800">
@@ -624,14 +665,21 @@ export default function MockTestQuestionSourcePicker({
                         </div>
 
                         <div className="flex items-center gap-1 text-[11px] font-extrabold text-slate-700 shrink-0 self-center">
-                          <span className="px-2 py-1 rounded-lg bg-white/85 border border-slate-200/90 text-[10px] font-extrabold text-slate-800 flex items-center gap-1">
-                            <span>{isSubjectSelected ? 'Units' : 'Pick'}</span>
-                            {isSubjectSelected ? (
-                              <ChevronDown className="w-3.5 h-3.5 text-slate-900 shrink-0" />
-                            ) : (
-                              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                            )}
-                          </span>
+                          {lockedSubj ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[10px] font-black text-amber-900 flex items-center gap-1 whitespace-nowrap">
+                              <Crown className="w-3 h-3 fill-amber-400 text-amber-600 shrink-0" />
+                              <span>Pro – Subscribe to Unlock</span>
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 rounded-lg bg-white/85 border border-slate-200/90 text-[10px] font-extrabold text-slate-800 flex items-center gap-1">
+                              <span>{isSubjectSelected ? 'Units' : 'Pick'}</span>
+                              {isSubjectSelected ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-900 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                              )}
+                            </span>
+                          )}
                         </div>
                       </button>
 

@@ -540,8 +540,8 @@ export default function SyllabusExplore({
     });
   }
 
-  // If subtopic screen is open (only when user has access to currentSubject)
-  if (selectedTopicForSubtopics && isSubjectUnlocked) {
+  // If subtopic screen is open
+  if (selectedTopicForSubtopics) {
     return (
       <div className="screen-open-combo">
         <SubtopicsView
@@ -628,11 +628,6 @@ export default function SyllabusExplore({
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider border border-emerald-400 whitespace-nowrap">
                   Free Subject
                 </span>
-              ) : !isSubjectUnlocked ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border border-amber-500 inline-flex items-center gap-1 whitespace-nowrap">
-                  <Lock className="h-3 w-3" />
-                  <span>Subscription Required</span>
-                </span>
               ) : null}
               <span className="px-2 py-0.5 rounded-full bg-white/90 text-[#1E1B4B] text-[9px] sm:text-[10px] font-black uppercase tracking-wider border border-sky-200 truncate max-w-[65%]">
                 {selectedUnit
@@ -702,52 +697,6 @@ export default function SyllabusExplore({
             <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
             <p className="text-xs font-bold text-slate-600">Loading {currentSubject?.name}...</p>
           </motion.div>
-        ) : !isSubjectUnlocked ? (
-          <motion.div
-            key={`locked-${currentSubject.id}`}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="rounded-3xl bg-gradient-to-br from-[#FFF8E7] via-[#FFF1CC] to-[#FFE7B8] border-2 border-amber-300 p-10 text-center space-y-5 shadow-md"
-          >
-            <div className="h-16 w-16 rounded-2xl bg-white border-2 border-amber-400 text-amber-600 flex items-center justify-center mx-auto shadow-md">
-              <Crown className="h-8 w-8 fill-amber-400 text-amber-500" />
-            </div>
-            <div className="space-y-2 max-w-lg mx-auto">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-amber-900 text-[10px] font-black uppercase tracking-wider border border-amber-300 whitespace-nowrap">
-                <Lock className="h-3 w-3" />
-                <span>Premium Subject Locked</span>
-              </span>
-              <h3 className="text-2xl font-black text-[#1E1B4B] tracking-tight">
-                Subscription Required for {currentSubject.name}
-              </h3>
-              <p className="text-sm text-slate-700 font-medium leading-relaxed">
-                On learning-academy.in, the 1st subject in every app is completely free. Subscribe to unlock{' '}
-                <span className="font-bold text-slate-900">{currentSubject.name}</span>, all remaining subjects, MCQ sets, and mock tests.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              {onOpenSubscriptionPlans && (
-                <button
-                  type="button"
-                  onClick={onOpenSubscriptionPlans}
-                  className="px-6 py-3 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:brightness-105 text-white font-black rounded-2xl text-xs shadow-lg transition-all cursor-pointer flex items-center gap-2"
-                >
-                  <Crown className="h-4 w-4" />
-                  <span>Subscribe to Unlock All Subjects</span>
-                </button>
-              )}
-              {activeApp.syllabus?.[0]?.id && activeApp.syllabus[0].id !== currentSubject.id && (
-                <button
-                  type="button"
-                  onClick={() => handleSubjectChange(activeApp.syllabus[0].id)}
-                  className="px-5 py-3 bg-white hover:bg-slate-50 text-[#1E1B4B] border border-amber-300 font-black rounded-2xl text-xs shadow-xs transition-all cursor-pointer"
-                >
-                  Open Free 1st Subject ({activeApp.syllabus[0].name})
-                </button>
-              )}
-            </div>
-          </motion.div>
         ) : selectedUnit ? (
           /* =========================================================================
              LEVEL 2: SELECTED UNIT'S TOPICS VIEW (TROPICAL EMERALD-TEAL TOPICS DASHBOARD)
@@ -779,6 +728,7 @@ export default function SyllabusExplore({
               onSelectSet={(setId, setName, qList) => {
                 if (onSelectSet) onSelectSet(currentSubject.id, selectedUnit.id, '', setId, setName, qList);
               }}
+              onOpenSubscriptionPlans={onOpenSubscriptionPlans}
               title={`${selectedUnit.name} Unit Sets`}
               subtitle={`Practise sets organized directly under ${selectedUnit.name}`}
             />
@@ -876,6 +826,7 @@ export default function SyllabusExplore({
                   onSelectSet={(setId, setName, qList) => {
                     if (onSelectSet) onSelectSet(currentSubject.id, selectedUnit.id, '', setId, setName, qList);
                   }}
+                  onOpenSubscriptionPlans={onOpenSubscriptionPlans}
                   title={`${selectedUnit.name} Unit Sets`}
                   subtitle={`Practise sets organized directly under ${selectedUnit.name}`}
                 />
@@ -922,6 +873,7 @@ export default function SyllabusExplore({
               onSelectSet={(setId, setName, qList) => {
                 if (onSelectSet) onSelectSet(currentSubject.id, '', '', setId, setName, qList);
               }}
+              onOpenSubscriptionPlans={onOpenSubscriptionPlans}
               title={`${currentSubject.name} Direct Sets`}
               subtitle={`Foundation sets for ${currentSubject.name}`}
             />

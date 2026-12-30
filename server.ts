@@ -13,6 +13,17 @@ import {
   resolveConsolidatedAppId,
 } from "./src/lib/allIndiaExamRegistry.ts";
 import {
+  buildSitemapXml,
+  injectSeoIntoHtml,
+  parseRoute,
+} from "./src/lib/appRouting.ts";
+import {
+  ensureIndependentAppSubscriptions,
+  getAllPlansForApp,
+  isRemovedSubscriptionPlan,
+  validateSubscriptionPlanInput,
+} from "./src/lib/subscriptionPlansRegistry.ts";
+import {
   addFriendByCode,
   createStudyGroup,
   getUserLeaderboardProfile,
@@ -61,7 +72,7 @@ function getRazorpay(): Razorpay | null {
 /**
  * CRITICAL: PERSISTENCE SAFEGUARD
  * This server uses db.json as the single source of truth for APPSC GROUP-2 (andhra-pradesh-appsc-group-2) 
- * and all 271 consolidated bilingual exam apps. The defaultDbState defined below is ONLY used for the very first 
+ * and all 264 consolidated bilingual exam apps. The defaultDbState defined below is ONLY used for the very first 
  * initialization if db.json does not exist. 
  * 
  * Once db.json is created, any changes made via the Admin Panel are saved there.
@@ -229,26 +240,6 @@ const defaultCuratedPosters: any[] = [
 ];
 
 const defaultCuratedSubscriptions: any[] = [
-  {
-    id: 'sub-24h',
-    appId: 'all',
-    name: '24 Hours Access',
-    price: 15,
-    originalPrice: 49,
-    billingCycle: '24 Hours',
-    durationHours: 24,
-    durationDays: 1,
-    isPopular: false,
-    currency: 'INR',
-    currencySymbol: '₹',
-    status: 'active',
-    features: [
-      '24 Hours Full Premium Access',
-      'All Practice Questions & Sets',
-      'Detailed Explanations & Notes',
-      'Mock Tests & Performance Analytics'
-    ]
-  },
   {
     id: 'sub-1',
     appId: 'all',
@@ -501,26 +492,33 @@ const defaultDbState: AppState = {
   auditLogs: []
 };
 
-// Helper to fetch valid plans from the database for server-side verification with appId and currency support
+// Helper to fetch valid plans from the database for server-side verification with strict appId isolation
 function getPlanFromDb(planId: string, appId?: string, reqBody?: any) {
+  // Reject new orders for the discontinued ₹15 / 24 Hours VIP Pass
+  if (planId === 'sub-24h' || String(reqBody?.planBillingCycle || '').toLowerCase().includes('24 hour')) {
+    return null;
+  }
+
   const db = readDb();
-  const plans = db.subscriptions || [];
-  let plan = plans.find((p: any) => p.id === planId && (!appId || p.appId === appId || p.appId === 'all'));
+  const plans = (db.subscriptions || []).filter((p: any) => p && !isRemovedSubscriptionPlan(p));
+  const resolvedAppId = appId ? resolveConsolidatedAppId(appId) : undefined;
+  let plan = resolvedAppId
+    ? plans.find((p: any) => p.id === planId && resolveConsolidatedAppId(p.appId) === resolvedAppId)
+    : undefined;
   if (!plan) {
     plan = plans.find((p: any) => p.id === planId);
   }
   
-  // If not found in custom plans, check if it's one of our default IDs
+  // If not found in app-specific DB records, match reference pricing tiers
   if (!plan) {
     const defaultPlans: Record<string, any> = {
-      'sub-24h': { id: 'sub-24h', name: '24 Hours Access', price: 15, originalPrice: 49, currency: 'INR', currencySymbol: '₹', durationHours: 24, durationDays: 1, billingCycle: '24 Hours' },
-      'sub-1': { id: 'sub-1', name: '1 Month Starter', price: 199, originalPrice: 299, currency: 'INR', currencySymbol: '₹', durationDays: 30, billingCycle: '1 Month' },
-      'sub-2': { id: 'sub-2', name: '3 Months Focused', price: 499, originalPrice: 699, currency: 'INR', currencySymbol: '₹', durationDays: 90, billingCycle: '3 Months' },
-      'sub-3': { id: 'sub-3', name: '6 Months Popular', price: 799, originalPrice: 999, currency: 'INR', currencySymbol: '₹', durationDays: 180, billingCycle: '6 Months' },
-      'sub-4': { id: 'sub-4', name: '12 Months Complete (Best Value)', price: 999, originalPrice: 1499, currency: 'INR', currencySymbol: '₹', durationDays: 365, billingCycle: '1 Year' },
+      'sub-1': { id: 'sub-1', name: '1 Month Starter', price: 199, originalPrice: 299, currency: 'INR', currencySymbol: '₹', durationDays: 30, billingCycle: 'monthly' },
+      'sub-2': { id: 'sub-2', name: '3 Months Focused', price: 499, originalPrice: 699, currency: 'INR', currencySymbol: '₹', durationDays: 90, billingCycle: 'quarterly' },
+      'sub-3': { id: 'sub-3', name: '6 Months Popular', price: 799, originalPrice: 999, currency: 'INR', currencySymbol: '₹', durationDays: 180, billingCycle: 'half-yearly' },
+      'sub-4': { id: 'sub-4', name: '12 Months Complete (Best Value)', price: 999, originalPrice: 1499, currency: 'INR', currencySymbol: '₹', durationDays: 365, billingCycle: 'yearly' },
       // Multi-currency international tiers (USD)
-      'sub-usd-1': { id: 'sub-usd-1', name: '1 Month Global Pass', price: 4.99, currency: 'USD', currencySymbol: '$', durationDays: 30, billingCycle: '1 Month' },
-      'sub-usd-2': { id: 'sub-usd-2', name: '12 Months Global Pass', price: 19.99, currency: 'USD', currencySymbol: '$', durationDays: 365, billingCycle: '1 Year' }
+      'sub-usd-1': { id: 'sub-usd-1', name: '1 Month Global Pass', price: 4.99, currency: 'USD', currencySymbol: '$', durationDays: 30, billingCycle: 'monthly' },
+      'sub-usd-2': { id: 'sub-usd-2', name: '12 Months Global Pass', price: 19.99, currency: 'USD', currencySymbol: '$', durationDays: 365, billingCycle: 'yearly' }
     };
     plan = defaultPlans[planId];
   }
@@ -528,18 +526,16 @@ function getPlanFromDb(planId: string, appId?: string, reqBody?: any) {
   // Fallback for custom app-level plans passed from any app in the exam network
   if (!plan && reqBody && (reqBody.planName || reqBody.packageName)) {
     const rawPrice = Number(reqBody.basePrice ?? reqBody.amount);
-    const validPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 99;
-    const cycle = String(reqBody.planBillingCycle || '1 Month');
-    const is24h = cycle.toLowerCase().includes('24') || planId === 'sub-24h';
-    const days = is24h ? 1 : cycle.toLowerCase().includes('year') || cycle.includes('12') ? 365 : cycle.includes('6') || cycle.toLowerCase().includes('half') ? 180 : cycle.includes('3') || cycle.toLowerCase().includes('quarter') ? 90 : 30;
+    const validPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 199;
+    const cycle = String(reqBody.planBillingCycle || 'monthly');
+    const days = cycle.toLowerCase().includes('year') || cycle.includes('12') ? 365 : cycle.includes('6') || cycle.toLowerCase().includes('half') ? 180 : cycle.includes('3') || cycle.toLowerCase().includes('quarter') ? 90 : 30;
     plan = {
       id: planId || `plan_${Date.now()}`,
-      appId: appId || 'all',
+      appId: resolvedAppId || DEFAULT_CONSOLIDATED_APP_ID,
       name: reqBody.planName || reqBody.packageName || 'Premium Subscription',
       price: validPrice,
       currency: reqBody.currency || 'INR',
       currencySymbol: '₹',
-      durationHours: is24h ? 24 : undefined,
       durationDays: days,
       billingCycle: cycle
     };
@@ -574,29 +570,7 @@ function readDb() {
       }
     }
     
-    // Always sync subscriptions & core models, auto-seeding default plans if empty
-    data.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
     let needsDbSave = false;
-    const originalSubCount = data.subscriptions.length;
-    data.subscriptions = data.subscriptions.filter(
-      (s: any) => s && s.id !== 'sub-offline-99' && s.price !== 99 && !s.name?.toLowerCase().includes('offline')
-    );
-    if (data.subscriptions.length !== originalSubCount) {
-      needsDbSave = true;
-    }
-    if (data.subscriptions.length === 0) {
-      data.subscriptions = [...defaultCuratedSubscriptions];
-      needsDbSave = true;
-    } else {
-      // Ensure legacy ₹49 24-hour pass records are migrated to ₹15
-      data.subscriptions = data.subscriptions.map((s: any) => {
-        if (s && s.id === 'sub-24h' && Number(s.price) === 49) {
-          needsDbSave = true;
-          return { ...s, price: 15, originalPrice: 49 };
-        }
-        return s;
-      });
-    }
     data.users = data.users || [];
     data.orders = data.orders || [];
     data.payments = data.payments || [];
@@ -612,10 +586,17 @@ function readDb() {
       needsDbSave = true;
     }
 
-    // Consolidate all 542 medium-specific apps into 271 single bilingual apps & remap all domain records safely
+    // Consolidate all 528 medium-specific apps into 264 single bilingual apps & remap all domain records safely
     const migrationResult = migrateAppStateToConsolidatedApps(data);
     data = migrationResult.state;
     if (migrationResult.migrated) {
+      needsDbSave = true;
+    }
+
+    // Ensure independent per-app subscription plans across all 264 apps (remove ₹15 / 24h pass from active lists only)
+    const subMigration = ensureIndependentAppSubscriptions(data.subscriptions, data.apps);
+    data.subscriptions = subMigration.subscriptions;
+    if (subMigration.migrated) {
       needsDbSave = true;
     }
 
@@ -717,6 +698,11 @@ app.post("/api/save", (req, res) => {
   }
 
   const { state: consolidatedState } = migrateAppStateToConsolidatedApps(newState);
+  const { subscriptions: independentSubs } = ensureIndependentAppSubscriptions(
+    consolidatedState.subscriptions,
+    consolidatedState.apps
+  );
+  consolidatedState.subscriptions = independentSubs;
 
   writeDb(consolidatedState);
   res.json({ success: true, message: "Database saved successfully" });
@@ -1007,12 +993,12 @@ app.get("/api/fetch-article-preview", async (req, res) => {
 // =========================================================================
 // GATEWAY ENABLEMENT HELPER (ENFORCES ADMIN PER-APP / GLOBAL TOGGLES)
 // =========================================================================
-const ALLOWED_PAYMENT_GATEWAYS = new Set(["razorpay", "cashfree", "google_play"]);
+const ALLOWED_PAYMENT_GATEWAYS = new Set(["razorpay", "cashfree"]);
 
 function isGatewayEnabledForApp(db: any, appId: string | undefined, gateway: string): boolean {
   if (!ALLOWED_PAYMENT_GATEWAYS.has(gateway)) return false;
   const cfg = db?.paymentGatewayConfig;
-  if (!cfg || typeof cfg !== "object") return true; // All 3 enabled by default
+  if (!cfg || typeof cfg !== "object") return true; // All enabled gateways active by default
   const override = appId && cfg.appOverrides ? cfg.appOverrides[appId] : undefined;
   if (override && typeof override[gateway] === "boolean") {
     return override[gateway];
@@ -1024,7 +1010,7 @@ function isGatewayEnabledForApp(db: any, appId: string | undefined, gateway: str
 }
 
 // =========================================================================
-// 1. MULTI-GATEWAY ORDER CREATION (RAZORPAY, CASHFREE, GOOGLE PLAY BILLING)
+// 1. MULTI-GATEWAY ORDER CREATION (RAZORPAY, CASHFREE)
 // =========================================================================
 const createOrderHandler = async (req: express.Request, res: express.Response) => {
   try {
@@ -1101,7 +1087,7 @@ const createOrderHandler = async (req: express.Request, res: express.Response) =
     }
 
     const receiptId = req.body.receipt || `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const prefix = gateway === "cashfree" ? "cf_order" : gateway === "google_play" ? "gp_order" : "order";
+    const prefix = gateway === "cashfree" ? "cf_order" : "order";
     let gatewayOrderId = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     let isLiveGatewayOrder = false;
     let cashfreePaymentSessionId = "";
@@ -1391,11 +1377,7 @@ const verifyPaymentHandler = async (req: express.Request, res: express.Response)
     const resolvedMethod =
       paymentMethod ||
       method ||
-      (resolvedGateway === "cashfree"
-        ? "Cashfree Payments"
-        : resolvedGateway === "google_play"
-        ? "Google Play Billing"
-        : "Razorpay");
+      (resolvedGateway === "cashfree" ? "Cashfree Payments" : "Razorpay");
 
     if (!isGatewayEnabledForApp(db, resolvedAppId, resolvedGateway)) {
       return res.status(403).json({
@@ -1485,8 +1467,7 @@ const verifyPaymentHandler = async (req: express.Request, res: express.Response)
       isSignatureValid = Boolean(
         matchedOrder ||
           resolvedOrderId.startsWith("order_") ||
-          resolvedOrderId.startsWith("cf_order_") ||
-          resolvedOrderId.startsWith("gp_order_")
+          resolvedOrderId.startsWith("cf_order_")
       );
     }
 
@@ -1537,8 +1518,7 @@ const verifyPaymentHandler = async (req: express.Request, res: express.Response)
     }
 
     // 3. Create Active Subscription Record with strict App ID isolation
-    const subscriptionSource =
-      resolvedGateway === "google_play" ? "gplay" : resolvedGateway === "cashfree" ? "cashfree" : "razorpay";
+    const subscriptionSource = resolvedGateway === "cashfree" ? "cashfree" : "razorpay";
 
     const contentAccessPermissions = {
       mcqs: true,
@@ -1641,7 +1621,7 @@ const verifyPaymentHandler = async (req: express.Request, res: express.Response)
       email: userEmail,
       mobile: userPhone,
       date: startDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-      platform: resolvedGateway === "google_play" ? "Android" : "Web",
+      platform: "Web",
       paymentStatus: "success",
       method: resolvedMethod,
       gstAmount: Math.round(verifiedAmount * 0.18),
@@ -1738,14 +1718,96 @@ app.post("/api/razorpay/webhook", (req, res) => {
 });
 
 // =========================================================================
-// 4. DISCONTINUED 3-DAY FREE TRIAL (REPLACED BY ₹15 24-HOUR ACCESS PASS)
+// 4. DISCONTINUED 3-DAY FREE TRIAL
 // =========================================================================
 app.post("/api/trials/start", (req, res) => {
   return res.status(400).json({
     success: false,
     discontinued: true,
-    message: "The 3-day free trial offer has ended. Please subscribe to our ₹15 24-Hour Access Plan or any premium plan to continue."
+    message: "The 3-day free trial offer has ended. Please select one of our active subscription plans to continue."
   });
+});
+
+// =========================================================================
+// 4B. INDEPENDENT 264-APP SUBSCRIPTION MANAGEMENT (RAZORPAY / CASHFREE)
+// =========================================================================
+app.get("/api/admin/subscriptions", (req, res) => {
+  const db = readDb();
+  const appId = req.query.appId ? resolveConsolidatedAppId(String(req.query.appId)) : undefined;
+  const plans = appId
+    ? getAllPlansForApp(db.subscriptions || [], appId)
+    : (db.subscriptions || []).filter((s: any) => s && !isRemovedSubscriptionPlan(s));
+  res.json({
+    success: true,
+    totalApps: (db.apps || []).length,
+    totalPlans: (db.subscriptions || []).length,
+    plans,
+  });
+});
+
+app.post("/api/admin/subscriptions/save", (req, res) => {
+  try {
+    const { plan, editingPlanId } = req.body || {};
+    if (!plan || !plan.appId) {
+      return res.status(400).json({ success: false, error: "Valid plan payload with appId is required." });
+    }
+    const db = readDb();
+    const resolvedAppId = resolveConsolidatedAppId(plan.appId);
+    const {
+      productId: _removedProd,
+      basePlanId: _removedBase,
+      googlePlaySyncStatus: _removedSync,
+      ...cleanPlan
+    } = plan;
+    const candidate = {
+      ...cleanPlan,
+      appId: resolvedAppId,
+      updatedAt: new Date().toISOString(),
+    };
+    const validation = validateSubscriptionPlanInput(
+      candidate,
+      db.subscriptions || [],
+      editingPlanId || undefined
+    );
+    if (!validation.valid) {
+      return res.status(400).json({ success: false, error: validation.errors.join(" "), errors: validation.errors });
+    }
+
+    db.subscriptions = Array.isArray(db.subscriptions) ? db.subscriptions : [];
+    const idx = db.subscriptions.findIndex((s: any) => s.id === (editingPlanId || candidate.id));
+    if (idx >= 0) {
+      db.subscriptions[idx] = candidate;
+    } else {
+      db.subscriptions.unshift(candidate);
+    }
+    writeDb(db);
+    res.json({ success: true, plan: candidate });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to save subscription plan." });
+  }
+});
+
+app.post("/api/admin/subscriptions/toggle", (req, res) => {
+  try {
+    const { planId, status } = req.body || {};
+    if (!planId || !["active", "disabled", "scheduled", "expired"].includes(status)) {
+      return res.status(400).json({ success: false, error: "Valid planId and status are required." });
+    }
+    const db = readDb();
+    const idx = (db.subscriptions || []).findIndex((s: any) => s.id === planId);
+    if (idx < 0) {
+      return res.status(404).json({ success: false, error: "Subscription plan not found." });
+    }
+    db.subscriptions[idx] = {
+      ...db.subscriptions[idx],
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    writeDb(db);
+    res.json({ success: true, plan: db.subscriptions[idx] });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to toggle plan status." });
+  }
 });
 
 // =========================================================================
@@ -3262,6 +3324,31 @@ app.get("/api/admin/translation-metrics", (req, res) => {
   });
 });
 
+// SEO Sitemap & Robots.txt (Single-Domain 264 Exam Portals)
+app.get("/sitemap.xml", (req, res) => {
+  const db = readDb();
+  const protocol = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "https";
+  const host = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "learning-academy.in";
+  const origin = `${protocol}://${host}`;
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.send(buildSitemapXml(origin, db.apps || []));
+});
+
+app.get("/robots.txt", (req, res) => {
+  const protocol = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "https";
+  const host = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "learning-academy.in";
+  const origin = `${protocol}://${host}`;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.send(`User-agent: *\nAllow: /\nAllow: /app/\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+function getRequestOrigin(req: express.Request): string {
+  const protocol = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "https";
+  const host = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "learning-academy.in";
+  return `${protocol}://${host}`;
+}
+
 // Configure Vite middleware or static serving
 async function setupServer() {
   if (process.env.NODE_ENV !== "production") {
@@ -3284,9 +3371,30 @@ async function setupServer() {
     const distPath = fs.existsSync(path.join(process.cwd(), "dist", "index.html"))
       ? path.join(process.cwd(), "dist")
       : path.join(process.cwd(), "build");
-    app.use(express.static(distPath));
+    const indexHtmlPath = path.join(distPath, "index.html");
+    const cachedIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, "utf8")
+      : "";
+
+    app.use(express.static(distPath, { index: false }));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      const reqPath = req.path || "/";
+      // Preserve JSON 404 for unknown API endpoints and missing uploads/assets
+      if (reqPath.startsWith("/api/") || reqPath.startsWith("/uploads/")) {
+        return res.status(404).json({ error: "Not found" });
+      }
+      const db = readDb();
+      const appsList = Array.isArray(db.apps) ? db.apps : [];
+      const route = parseRoute(reqPath, appsList);
+      const origin = getRequestOrigin(req);
+
+      if (cachedIndexHtml) {
+        const htmlWithSeo = injectSeoIntoHtml(cachedIndexHtml, route, origin, appsList.length || 264);
+        const statusCode = route.type === "not-found" ? 404 : 200;
+        return res.status(statusCode).setHeader("Content-Type", "text/html; charset=utf-8").send(htmlWithSeo);
+      }
+      const statusCode = route.type === "not-found" ? 404 : 200;
+      return res.status(statusCode).sendFile(indexHtmlPath);
     });
   }
 

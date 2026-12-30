@@ -169,7 +169,7 @@ export const DEFAULT_MCQ_APPEARANCE: McqAppearanceSettings = {
   questionNumberPlacement: 'header',
   timerPlacement: 'left',
   progressBarPlacement: 'top',
-  explanationPlacement: 'below',
+  explanationPlacement: 'split-desktop',
   stickyBottomNav: false,
   headerStyle: 'compact',
   showQuestionMetadata: false,
@@ -598,8 +598,69 @@ export const MCQ_FONT_FAMILY_MAP: Record<McqFontFamilyChoice, { label: string; c
 const STORAGE_KEY = 'aspirant_mcq_appearance';
 const CUSTOM_THEMES_KEY = 'aspirant_mcq_custom_themes';
 const DEFAULT_THEME_ID_KEY = 'aspirant_mcq_default_theme_id';
+const USER_CUSTOMIZED_THEME_KEY = 'aspirant_mcq_theme_customized';
 const CUSTOM_EVENT_NAME = 'aspirant_mcq_appearance_changed';
 const CUSTOM_THEMES_EVENT = 'aspirant_mcq_custom_themes_changed';
+const THEME_CUSTOMIZED_EVENT = 'aspirant_mcq_theme_customized_changed';
+
+const THEME_CUSTOMIZATION_KEYS: (keyof McqAppearanceSettings)[] = [
+  'questionBg',
+  'questionText',
+  'optionsBg',
+  'optionsText',
+  'explanationBg',
+  'explanationText',
+  'accentColor',
+  'secondaryAccent',
+  'screenBg',
+  'selectedOptionBg',
+  'correctColor',
+  'incorrectColor',
+  'bookmarkColor',
+  'timerColor',
+  'progressColor',
+  'borderColor',
+  'cardStyle',
+  'cardBgMode',
+  'ambientGlow',
+  'floatingElements',
+  'glassmorphism',
+  'gradientBackgrounds',
+];
+
+function detectThemeDiffFromDefault(settings: McqAppearanceSettings): boolean {
+  return THEME_CUSTOMIZATION_KEYS.some((key) => settings[key] !== DEFAULT_MCQ_APPEARANCE[key]);
+}
+
+export function getHasUserCustomizedTheme(currentSettings?: McqAppearanceSettings): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const scopedKey = getScopedKey(USER_CUSTOMIZED_THEME_KEY);
+    const flag = localStorage.getItem(scopedKey) ?? localStorage.getItem(USER_CUSTOMIZED_THEME_KEY);
+    if (flag === 'true') return true;
+    if (flag === 'false') return false;
+    // Fallback for existing users who changed theme colors before this flag existed
+    const settingsToCheck = currentSettings || getSavedMcqAppearance();
+    return detectThemeDiffFromDefault(settingsToCheck);
+  } catch {
+    return false;
+  }
+}
+
+export function setHasUserCustomizedTheme(value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const serialized = value ? 'true' : 'false';
+    localStorage.setItem(USER_CUSTOMIZED_THEME_KEY, serialized);
+    const scopedKey = getScopedKey(USER_CUSTOMIZED_THEME_KEY);
+    if (scopedKey !== USER_CUSTOMIZED_THEME_KEY) {
+      localStorage.setItem(scopedKey, serialized);
+    }
+    window.dispatchEvent(new CustomEvent(THEME_CUSTOMIZED_EVENT, { detail: value }));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function getActiveUserScopeSuffix(): string {
   if (typeof window === 'undefined') return '';
@@ -786,6 +847,17 @@ export function colorWithAlpha(val: string, alpha: number): string {
   const rgb = hexToRgb(hex);
   if (!rgb) return val;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+export function isAppearanceColorDark(colorVal: string): boolean {
+  const hex = extractPrimaryHex(colorVal, '#ffffff').replace('#', '');
+  const fullHex = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+  if (fullHex.length !== 6) return false;
+  const r = parseInt(fullHex.slice(0, 2), 16);
+  const g = parseInt(fullHex.slice(2, 4), 16);
+  const b = parseInt(fullHex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.52;
 }
 
 // Shared runtime CSS style helper for BOTH PracticeArena and Live Preview
@@ -978,15 +1050,18 @@ export function useMcqAppearance() {
   const [settings, setSettingsState] = useState<McqAppearanceSettings>(getSavedMcqAppearance);
   const [customThemes, setCustomThemesState] = useState<McqAppearancePreset[]>(getSavedCustomThemes);
   const [defaultThemeId, setDefaultThemeIdState] = useState<string | null>(getDefaultThemeId);
+  const [hasCustomTheme, setHasCustomThemeState] = useState<boolean>(() =>
+    getHasUserCustomizedTheme(getSavedMcqAppearance())
+  );
 
   useEffect(() => {
     const handleChanged = (e: Event) => {
       const customEvent = e as CustomEvent<McqAppearanceSettings>;
-      if (customEvent.detail) {
-        setSettingsState(normalizeAppearanceSettings(customEvent.detail));
-      } else {
-        setSettingsState(getSavedMcqAppearance());
-      }
+      const next = customEvent.detail
+        ? normalizeAppearanceSettings(customEvent.detail)
+        : getSavedMcqAppearance();
+      setSettingsState(next);
+      setHasCustomThemeState(getHasUserCustomizedTheme(next));
     };
 
     const handleThemesChanged = (e: Event) => {
@@ -998,19 +1073,33 @@ export function useMcqAppearance() {
       }
     };
 
+    const handleCustomizedChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<boolean>;
+      if (typeof customEvent.detail === 'boolean') {
+        setHasCustomThemeState(customEvent.detail);
+      } else {
+        setHasCustomThemeState(getHasUserCustomizedTheme());
+      }
+    };
+
     const handleStorage = (e: StorageEvent) => {
       if (!e.key || e.key === STORAGE_KEY) {
         const next = getSavedMcqAppearance();
         setSettingsState(next);
+        setHasCustomThemeState(getHasUserCustomizedTheme(next));
         applyMcqAppearanceToDOM(next);
       }
       if (!e.key || e.key === CUSTOM_THEMES_KEY) {
         setCustomThemesState(getSavedCustomThemes());
       }
+      if (!e.key || e.key === USER_CUSTOMIZED_THEME_KEY) {
+        setHasCustomThemeState(getHasUserCustomizedTheme());
+      }
     };
 
     window.addEventListener(CUSTOM_EVENT_NAME, handleChanged);
     window.addEventListener(CUSTOM_THEMES_EVENT, handleThemesChanged);
+    window.addEventListener(THEME_CUSTOMIZED_EVENT, handleCustomizedChanged);
     window.addEventListener('storage', handleStorage);
 
     const current = getSavedMcqAppearance();
@@ -1019,11 +1108,19 @@ export function useMcqAppearance() {
     return () => {
       window.removeEventListener(CUSTOM_EVENT_NAME, handleChanged);
       window.removeEventListener(CUSTOM_THEMES_EVENT, handleThemesChanged);
+      window.removeEventListener(THEME_CUSTOMIZED_EVENT, handleCustomizedChanged);
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
   const updateSetting = useCallback((newSettings: Partial<McqAppearanceSettings>) => {
+    const touchedThemeKey = (Object.keys(newSettings) as (keyof McqAppearanceSettings)[]).some((k) =>
+      THEME_CUSTOMIZATION_KEYS.includes(k)
+    );
+    if (touchedThemeKey) {
+      setHasUserCustomizedTheme(true);
+      setHasCustomThemeState(true);
+    }
     setSettingsState((prev) => {
       const updated = normalizeAppearanceSettings({ ...prev, ...newSettings });
       saveMcqAppearance(updated);
@@ -1041,11 +1138,15 @@ export function useMcqAppearance() {
       const all = [...MCQ_APPEARANCE_PRESETS, ...getSavedCustomThemes()];
       const found = all.find((p) => p.id === defId);
       if (found) {
+        setHasUserCustomizedTheme(true);
+        setHasCustomThemeState(true);
         setSettingsState(found.settings);
         saveMcqAppearance(found.settings);
         return;
       }
     }
+    setHasUserCustomizedTheme(false);
+    setHasCustomThemeState(false);
     setSettingsState(DEFAULT_MCQ_APPEARANCE);
     saveMcqAppearance(DEFAULT_MCQ_APPEARANCE);
   }, []);
@@ -1053,6 +1154,8 @@ export function useMcqAppearance() {
   const resetFactoryDefault = useCallback(() => {
     setDefaultThemeId(null);
     setDefaultThemeIdState(null);
+    setHasUserCustomizedTheme(false);
+    setHasCustomThemeState(false);
     setSettingsState(DEFAULT_MCQ_APPEARANCE);
     saveMcqAppearance(DEFAULT_MCQ_APPEARANCE);
   }, []);
@@ -1062,6 +1165,8 @@ export function useMcqAppearance() {
     const preset = all.find((p) => p.id === presetId);
     if (preset) {
       const normalized = normalizeAppearanceSettings(preset.settings);
+      setHasUserCustomizedTheme(true);
+      setHasCustomThemeState(true);
       setSettingsState(normalized);
       saveMcqAppearance(normalized);
     }
@@ -1149,10 +1254,14 @@ export function useMcqAppearance() {
       if (parsed && typeof parsed === 'object') {
         if (parsed.activeSettings && typeof parsed.activeSettings === 'object') {
           const nextSettings = normalizeAppearanceSettings(parsed.activeSettings);
+          setHasUserCustomizedTheme(true);
+          setHasCustomThemeState(true);
           setSettingsState(nextSettings);
           saveMcqAppearance(nextSettings);
         } else if (parsed.questionBg && parsed.optionsBg) {
           const nextSettings = normalizeAppearanceSettings(parsed);
+          setHasUserCustomizedTheme(true);
+          setHasCustomThemeState(true);
           setSettingsState(nextSettings);
           saveMcqAppearance(nextSettings);
         } else {
@@ -1186,6 +1295,7 @@ export function useMcqAppearance() {
 
   return {
     settings,
+    hasCustomTheme,
     updateSetting,
     resetField,
     resetToDefault,

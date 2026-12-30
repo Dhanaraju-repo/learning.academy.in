@@ -4,6 +4,8 @@ import { defaultCuratedPosters } from '../lib/defaultData';
 import { SupportConfig, DEFAULT_SUPPORT_CONFIG, getStoredSupportConfig, saveSupportConfig } from './SupportCenterModal';
 import AdminCurrentAffairsStudio from './AdminCurrentAffairsStudio';
 import AdminPaymentGatewaysPanel from './AdminPaymentGatewaysPanel';
+import AdminMockTestsPanel from './AdminMockTestsPanel';
+import AdminSubscriptionsPanel from './AdminSubscriptionsPanel';
 import { AdminTranslationStudio } from './AdminTranslationStudio';
 import { uploadLocalImageFile } from '../utils/imageUpload';
 import { 
@@ -63,7 +65,8 @@ import {
   Shield,
   Info,
   Loader2,
-  Languages
+  Languages,
+  ClipboardList
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import * as XLSX from 'xlsx';
@@ -239,7 +242,7 @@ export default function AdminPanel({
   const [selectedAppId, setSelectedAppId] = useState<string>(activeApp.id);
   const selectedAdminApp = state.apps.find(a => a.id === selectedAppId) || activeApp;
 
-  type AdminTabId = 'content' | 'syllabus' | 'coupons' | 'subscriptions' | 'payment-gateways' | 'posters' | 'notifications' | 'current-affairs' | 'revenue' | 'reports' | 'dashboard' | 'app-settings' | 'app-network' | 'support-settings' | 'carousel-transitions' | 'translations';
+  type AdminTabId = 'content' | 'syllabus' | 'coupons' | 'subscriptions' | 'payment-gateways' | 'mock-tests-control' | 'posters' | 'notifications' | 'current-affairs' | 'revenue' | 'reports' | 'dashboard' | 'app-settings' | 'app-network' | 'support-settings' | 'carousel-transitions' | 'translations';
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const tabHistoryRef = useRef<AdminTabId[]>(['dashboard']);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -274,7 +277,7 @@ export default function AdminPanel({
   const [supportForm, setSupportForm] = useState<SupportConfig>(getStoredSupportConfig);
   const [isRestoreConfirmOpen, setIsRestoreConfirmOpen] = useState(false);
 
-  // App Network Admin State (271-App Central Control)
+  // App Network Admin State (264-App Central Control)
   const [appNetworkSearch, setAppNetworkSearch] = useState('');
   const [appNetworkScope, setAppNetworkScope] = useState<'all' | 'central' | 'state'>('all');
   const [appNetworkCategory, setAppNetworkCategory] = useState<string>('all');
@@ -385,6 +388,7 @@ export default function AdminPanel({
       items: [
         { id: 'app-settings', label: 'App Configuration', icon: Smartphone, adminOnly: true },
         { id: 'app-network', label: 'App Network Switcher', icon: Globe, adminOnly: true, count: state.apps.length },
+        { id: 'mock-tests-control', label: 'Mock Tests Control', icon: ClipboardList, adminOnly: true, count: state.apps.length },
         { id: 'subscriptions', label: 'Subscription Plans', icon: CreditCard, adminOnly: true, count: state.subscriptions.length },
         { id: 'payment-gateways', label: 'Payment Gateways', icon: Wallet, adminOnly: true, count: 3 },
         { id: 'carousel-transitions', label: 'Login Carousel Studio', icon: Sparkles, adminOnly: true },
@@ -5980,235 +5984,35 @@ export default function AdminPanel({
             );
           })()}
 
-          {/* TAB: PAYMENT GATEWAYS CONTROL (RAZORPAY, CASHFREE, GOOGLE PLAY BILLING) */}
+          {/* TAB: PAYMENT GATEWAYS CONTROL (RAZORPAY, CASHFREE) */}
           {activeTab === 'payment-gateways' && (
             <AdminPaymentGatewaysPanel state={state} onSaveState={onSaveState} />
           )}
 
-          {/* TAB 4: SUBSCRIPTION MANAGEMENT */}
+          {/* TAB: PER-APP MOCK TESTS AVAILABILITY CONTROL (264 APPS) */}
+          {activeTab === 'mock-tests-control' && (
+            <AdminMockTestsPanel
+              state={state}
+              onSaveState={onSaveState}
+              activeAppId={selectedAdminApp?.id}
+            />
+          )}
+
+          {/* TAB 4: SUBSCRIPTION MANAGEMENT (Independent Per-App Plans) */}
           {activeTab === 'subscriptions' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div className="bg-gradient-to-r from-[#FFEAB8] via-[#E2E8FF] to-[#E8DBFF] border border-amber-300/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-                    <Wallet className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-indigo-950">Payment Gateways (Razorpay · Cashfree · Google Play)</h4>
-                    <p className="text-xs text-indigo-900/75">Enable or disable payment options for all apps, selective apps, or a single app.</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigateAdminTab('payment-gateways')}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:brightness-105 text-white border border-amber-500 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-sm"
-                >
-                  Manage Payment Gateways
-                </button>
-              </div>
-              <div className="bg-[#F5F4FF]/95 text-indigo-950 p-6 rounded-3xl border border-amber-200/85 shadow-sm space-y-6">
-                <div className="flex items-center justify-between border-b border-indigo-200/70 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 bg-[#FFF3D8] border border-amber-300/80 rounded-2xl">
-                      <CreditCard className="w-6 h-6 text-amber-700" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-black text-indigo-950">Subscription Plans</h3>
-                      <p className="text-xs text-indigo-900/75 font-medium">Configure independent pricing and benefits for each app.</p>
-                    </div>
-                  </div>
-                  {editingSub && (
-                    <button 
-                      onClick={handleCancelEditSub}
-                      className="px-4 py-2 bg-[#ECEBFF] hover:bg-[#E1DFFF] text-indigo-950 border border-indigo-200/80 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" /> Cancel Edit
-                    </button>
-                  )}
-                </div>
-
-                <form onSubmit={handleSaveSubscription} className="space-y-6">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Plan Name *</label>
-                        <input 
-                          type="text" 
-                          value={planName} 
-                          onChange={(e) => setPlanName(e.target.value)}
-                          placeholder="e.g. 1 Year Complete Pass"
-                          className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-2xl text-sm font-bold text-indigo-950 placeholder:text-indigo-400 focus:ring-2 focus:ring-indigo-500 outline-none"
-                          required
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Billing Cycle</label>
-                          <select value={subBillingCycle} onChange={(e) => setSubBillingCycle(e.target.value as any)} className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none">
-                            <option value="monthly">Monthly</option>
-                            <option value="quarterly">Quarterly</option>
-                            <option value="half-yearly">Half Yearly</option>
-                            <option value="yearly">Yearly</option>
-                            <option value="lifetime">Lifetime</option>
-                            <option value="custom">Custom Days</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Duration (Days)</label>
-                          <input 
-                            type="number" 
-                            value={subDurationDays} 
-                            onChange={(e) => setSubDurationDays(Number(e.target.value))}
-                            className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Price ({planSymbol}) *</label>
-                          <input 
-                            type="number" 
-                            value={planPrice} 
-                            onChange={(e) => setPlanPrice(Number(e.target.value))}
-                            className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Trial Period (Days)</label>
-                          <input 
-                            type="number" 
-                            value={subTrialDays} 
-                            onChange={(e) => setSubTrialDays(Number(e.target.value))}
-                            className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Plan Features</label>
-                      <div className="flex gap-2">
-                        <input 
-                          type="text" 
-                          value={newFeature} 
-                          onChange={(e) => setNewFeature(e.target.value)}
-                          placeholder="e.g. 500+ Video Lessons"
-                          className="flex-1 p-2.5 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-medium text-indigo-950 placeholder:text-indigo-400 focus:ring-2 focus:ring-indigo-500 outline-none"
-                        />
-                        <button 
-                          type="button" 
-                          onClick={() => { if(newFeature) { setSubFeatures([...subFeatures, newFeature]); setNewFeature(''); } }}
-                          className="px-4 bg-gradient-to-r from-amber-500 to-indigo-600 hover:brightness-105 text-white rounded-xl text-xs font-black cursor-pointer"
-                        >
-                          ADD
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {subFeatures.map((f, i) => (
-                          <span key={i} className="px-3 py-1 bg-[#E5EAFF] text-indigo-900 border border-indigo-200 rounded-full text-[10px] font-bold flex items-center gap-2">
-                            {f}
-                            <X className="w-3 h-3 cursor-pointer" onClick={() => setSubFeatures(subFeatures.filter((_, idx) => idx !== i))} />
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-indigo-200/70 pt-6">
-                    <div>
-                      <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Activation Date</label>
-                      <input type="datetime-local" value={subStartDate} onChange={(e) => setSubStartDate(e.target.value)} className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Target App</label>
-                      <select 
-                        value={selectedAppId} 
-                        onChange={(e) => setSelectedAppId(e.target.value)}
-                        className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none cursor-pointer"
-                      >
-                        {state.apps.map(app => <option key={app.id} value={app.id}>{app.name}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-black text-indigo-900/75 uppercase tracking-widest mb-1.5 ml-1">Plan Status</label>
-                      <select value={subStatus} onChange={(e) => setSubStatus(e.target.value as any)} className="w-full p-3 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-bold text-indigo-950 outline-none">
-                        <option value="active">Active</option>
-                        <option value="scheduled">Scheduled</option>
-                        <option value="disabled">Disabled</option>
-                        <option value="expired">Archived</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end pt-4">
-                    <button 
-                      type="submit"
-                      className="px-8 py-3.5 bg-gradient-to-r from-amber-500 to-indigo-600 hover:brightness-105 text-white border border-amber-500 rounded-2xl text-sm font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                      <Save className="w-4 h-4" /> {editingSub ? 'Update Plan' : 'Save Plan'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black text-indigo-950 uppercase tracking-widest">Available Plans ({state.subscriptions.length})</h4>
-                  {state.subscriptions.length > 0 && (
-                    <button 
-                      onClick={handleBulkDisablePlans}
-                      className="px-3 py-1.5 bg-[#ECEBFF] hover:bg-[#E1DFFF] text-indigo-950 rounded-xl text-[10px] font-black uppercase tracking-widest border border-indigo-200/80 transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                      <Layers className="w-3 h-3" /> Archive All Plans
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {state.subscriptions.map(sub => (
-                    <div key={sub.id} className="bg-[#F5F4FF]/95 border border-amber-200/85 p-6 rounded-3xl space-y-4 shadow-sm group">
-                      <div className="flex items-center justify-between">
-                        <div className="p-2 bg-[#FFF3D8] border border-amber-300/80 rounded-xl">
-                          <CreditCard className="w-5 h-5 text-amber-700" />
-                        </div>
-                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${
-                          sub.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-[#ECEBFF] text-indigo-900 border border-indigo-200'
-                        }`}>{sub.status}</span>
-                      </div>
-                      <div>
-                        <h4 className="text-lg font-black text-indigo-950">{sub.name}</h4>
-                        <div className="flex items-baseline gap-1 mt-1">
-                          <span className="text-2xl font-black text-indigo-700">{sub.currencySymbol}{sub.price}</span>
-                          <span className="text-xs text-indigo-900/70 font-bold uppercase">/ {sub.billingCycle}</span>
-                        </div>
-                        <p className="text-[10px] text-indigo-900/75 font-bold uppercase mt-2">Target App: {state.apps.find(a => a.id === sub.appId)?.name || sub.appId}</p>
-                      </div>
-                      <ul className="space-y-1.5 border-t border-indigo-200/70 pt-4">
-                        {sub.features.slice(0, 3).map((f, i) => (
-                          <li key={i} className="flex items-center gap-2 text-[11px] text-indigo-900/80 font-medium">
-                            <div className="w-1 h-1 rounded-full bg-indigo-600" />
-                            {f}
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="flex items-center gap-2 pt-2">
-                        <button onClick={() => handleEditSub(sub)} className="flex-1 py-2 bg-[#ECEBFF] hover:bg-[#E1DFFF] text-indigo-950 border border-indigo-200/80 text-[10px] font-black rounded-xl transition-all cursor-pointer">EDIT</button>
-                        <button onClick={() => handleDeleteSub(sub.id, sub.name)} className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl transition-all cursor-pointer">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {state.subscriptions.length === 0 && (
-                    <div className="col-span-full p-12 text-center text-indigo-900/75 text-xs italic bg-[#F5F4FF]/70 rounded-3xl border border-dashed border-amber-300/80">
-                      No subscription plans created yet.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <AdminSubscriptionsPanel
+              state={state}
+              selectedAdminApp={selectedAdminApp}
+              onSelectAdminApp={(appId) => {
+                setSelectedAppId(appId);
+                onSelectApp?.(appId);
+              }}
+              onSaveState={onSaveState}
+              onOpenPaymentGateways={() => navigateAdminTab('payment-gateways')}
+              onLogAudit={(action, targetId, details) =>
+                logAuditAction(action, targetId, 'subscription', details)
+              }
+            />
           )}
 
           {/* TAB 5: POSTER / BANNER MANAGEMENT */}
@@ -7359,7 +7163,7 @@ export default function AdminPanel({
                 </div>
               </div>
 
-              {/* App Search & Multi-Dimensional Filter Controls (271 Apps) */}
+              {/* App Search & Multi-Dimensional Filter Controls (264 Apps) */}
               {(() => {
                 const isCentralExam = (app: AppConfig) => {
                   const st = (app.stateName || app.stateId || '').toLowerCase();
@@ -7434,7 +7238,7 @@ export default function AdminPanel({
                               setAppNetworkSearch(e.target.value);
                               setAppNetworkVisibleLimit(48);
                             }}
-                            placeholder="Search all 271 apps by exam name, ID, category, state, or language..."
+                            placeholder="Search all 264 apps by exam name, ID, category, state, or language..."
                             className="w-full pl-10 pr-4 py-2.5 bg-[#F4F6FF] border border-indigo-200/90 rounded-xl text-xs font-medium text-indigo-950 placeholder:text-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                           />
                         </div>

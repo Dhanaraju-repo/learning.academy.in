@@ -67,18 +67,6 @@ function CashfreeMark({ className = 'h-7 w-7' }: { className?: string }) {
   );
 }
 
-function GooglePlayMark({ className = 'h-7 w-7' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#F8FAFC" />
-      <path d="M9.5 7.4C9.2 7.8 9 8.4 9 9.1V22.9C9 23.6 9.2 24.2 9.5 24.6L17.6 16L9.5 7.4Z" fill="#2196F3" />
-      <path d="M20.6 19.1L17.6 16L20.6 12.9L23.9 14.8C24.8 15.3 24.8 16.7 23.9 17.2L20.6 19.1Z" fill="#FFC107" />
-      <path d="M20.6 19.1L17.6 16L9.5 24.6C10 25.1 10.8 25.2 11.7 24.7L20.6 19.1Z" fill="#4CAF50" />
-      <path d="M20.6 12.9L11.7 7.3C10.8 6.8 10 6.9 9.5 7.4L17.6 16L20.6 12.9Z" fill="#F44336" />
-    </svg>
-  );
-}
-
 interface GatewayOptionMeta {
   id: PaymentGatewayId;
   name: string;
@@ -122,20 +110,6 @@ const GATEWAY_CATALOG: GatewayOptionMeta[] = [
     buttonBg: 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#9333EA] hover:brightness-105 text-white shadow-lg shadow-purple-600/25',
     ctaName: 'Cashfree',
     renderIcon: () => <CashfreeMark className="h-10 w-10 shrink-0 shadow-xs rounded-xl" />,
-  },
-  {
-    id: 'google_play',
-    name: 'Google Play Billing',
-    subtitle: 'Play Balance · UPI · One-Tap In-App',
-    badgeText: 'Mint Verified',
-    badgeClass: 'bg-[#CCFBF1] text-[#115E59] border border-teal-300/80',
-    accentRing: 'border-2 border-[#0D9488] ring-4 ring-teal-500/15 shadow-lg shadow-teal-900/10',
-    accentBg: 'bg-gradient-to-r from-[#CCFBF1] via-[#ECFDF5] to-[#E0F2FE]',
-    idleBg: 'bg-gradient-to-r from-[#EEFCF7] via-[#F4FEFA] to-[#E8F8F9] border-teal-200/85 hover:border-teal-400 hover:shadow-md',
-    checkBg: 'border-[#0D9488] bg-[#0D9488] text-white',
-    buttonBg: 'bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#059669] hover:brightness-105 text-white shadow-lg shadow-teal-600/25',
-    ctaName: 'Google Play',
-    renderIcon: () => <GooglePlayMark className="h-10 w-10 shrink-0 border border-teal-200 rounded-xl shadow-xs" />,
   },
 ];
 
@@ -196,12 +170,9 @@ export default function SubscriptionCheckout({
     invoiceNo: string;
   } | null>(null);
 
-  // Price math (normalize legacy cached ₹49 24-hour pass to authoritative ₹15 price)
+  // Price math directly from the selected app-specific subscription plan
   const currencySymbol = selectedPackage.currencySymbol || '₹';
-  const rawPackagePrice = Number(selectedPackage.price) || 0;
-  const isOneDayPass =
-    selectedPackage.id === 'sub-24h' || selectedPackage.billingCycle === '24 Hours';
-  const originalPrice = isOneDayPass && rawPackagePrice === 49 ? 15 : rawPackagePrice;
+  const originalPrice = Number(selectedPackage.price) || 0;
   const discountAmount = appliedCoupon
     ? appliedCoupon.type === 'percentage'
       ? Math.round((originalPrice * appliedCoupon.discountValue) / 100)
@@ -315,16 +286,16 @@ export default function SubscriptionCheckout({
         : finalPrice;
 
     let validityDurationMs = 30 * 24 * 60 * 60 * 1000;
-    if (selectedPackage.id === 'sub-24h' || selectedPackage.billingCycle === '24 Hours') {
-      validityDurationMs = 24 * 60 * 60 * 1000;
+    if (selectedPackage.durationDays && selectedPackage.durationDays > 0) {
+      validityDurationMs = selectedPackage.durationDays * 24 * 60 * 60 * 1000;
     } else if (selectedPackage.billingCycle === 'quarterly') {
       validityDurationMs = 90 * 24 * 60 * 60 * 1000;
     } else if (selectedPackage.billingCycle === 'half-yearly') {
       validityDurationMs = 180 * 24 * 60 * 60 * 1000;
     } else if (selectedPackage.billingCycle === 'yearly') {
       validityDurationMs = 365 * 24 * 60 * 60 * 1000;
-    } else if (selectedPackage.durationDays && selectedPackage.durationDays > 0) {
-      validityDurationMs = selectedPackage.durationDays * 24 * 60 * 60 * 1000;
+    } else if (selectedPackage.billingCycle === 'lifetime') {
+      validityDurationMs = 3650 * 24 * 60 * 60 * 1000;
     }
 
     const startDateObj = new Date();
@@ -357,7 +328,7 @@ export default function SubscriptionCheckout({
       email: userInfo.email,
       mobile: userInfo.phone,
       date: startDateStr,
-      platform: gateway === 'google_play' ? 'Android' : 'Web',
+      platform: 'Web',
       paymentStatus: 'success',
       method: methodLabel,
       gstAmount: Math.round(paidAmount * 0.18),
@@ -456,11 +427,9 @@ export default function SubscriptionCheckout({
     const channelText =
       subChannel === 'upi' ? 'UPI' : subChannel === 'card' ? 'Card' : 'NetBanking';
     const methodLabel =
-      selectedGateway === 'razorpay'
-        ? `Razorpay (${channelText})`
-        : selectedGateway === 'cashfree'
+      selectedGateway === 'cashfree'
         ? `Cashfree Payments (${channelText})`
-        : 'Google Play Billing';
+        : `Razorpay (${channelText})`;
 
     const userInfo = resolveAuthenticatedUser();
 
@@ -630,13 +599,8 @@ export default function SubscriptionCheckout({
         }
       }
 
-      // 3. Integrated Server-Verified Checkout (handles Google Play Billing & preview/sandbox flow)
-      const prefix =
-        selectedGateway === 'cashfree'
-          ? 'cf_pay'
-          : selectedGateway === 'google_play'
-          ? 'gp_txn'
-          : 'rzp_pay';
+      // 3. Integrated Server-Verified Checkout (handles preview/sandbox flow)
+      const prefix = selectedGateway === 'cashfree' ? 'cf_pay' : 'rzp_pay';
       const generatedPaymentId = `${prefix}_${Date.now().toString(36).toUpperCase()}${Math.random()
         .toString(36)
         .substring(2, 6)
@@ -1041,11 +1005,6 @@ export default function SubscriptionCheckout({
                         </div>
                       )}
 
-                      {selectedGateway === 'google_play' && (
-                        <div className="rounded-2xl bg-gradient-to-r from-[#D9FBE8] via-[#E6FDF5] to-[#E0F2FE] border border-teal-300 p-4 text-xs font-medium text-teal-950 leading-relaxed">
-                          Billed securely through your Google Play account with instant plan unlock across all your synced devices.
-                        </div>
-                      )}
 
                       {/* CORAL & CHAMPAGNE HIGHLIGHTS STRIP */}
                       <div className="grid grid-cols-3 gap-2.5 text-[11px]">
@@ -1129,12 +1088,6 @@ export default function SubscriptionCheckout({
                           </div>
                         )}
 
-                      {/* GOOGLE PLAY BILLING NOTE */}
-                      {selectedGateway === 'google_play' && (
-                        <div className="rounded-xl bg-[#E6FAF4] border border-teal-200 p-3 text-xs font-medium text-teal-950 leading-relaxed">
-                          Billed securely through your Google Play account with instant plan unlock.
-                        </div>
-                      )}
 
                       {/* ERROR FEEDBACK */}
                       {paymentError && (

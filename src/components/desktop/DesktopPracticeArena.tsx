@@ -21,8 +21,21 @@ import {
 } from 'lucide-react';
 import { AppConfig, Question } from '../../types';
 import MathText from '../MathText';
-import { getLocalizedMcq, getSupportedLanguagesForApp } from '../../lib/examLanguages';
+import { getBilingualMcqPair, resolveBilingualLanguagePair } from '../../lib/examLanguages';
+import {
+  BilingualColumnHeader,
+  BilingualExplanationBlock,
+  BilingualOptionRow,
+  BilingualPairLabel,
+  BilingualQuestionStem,
+} from '../BilingualPanel';
 import { useMcqFontSize } from '../../lib/mcqFontStore';
+import {
+  useMcqAppearance,
+  getAppearanceRuntimeStyles,
+  colorWithAlpha,
+  isAppearanceColorDark,
+} from '../../lib/mcqAppearanceStore';
 import ScratchpadModal from '../ScratchpadModal';
 import BackButton from '../ui/BackButton';
 
@@ -81,21 +94,11 @@ export default function DesktopPracticeArena({
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isScratchpadOpen, setIsScratchpadOpen] = useState(false);
-  const [activeLang, setActiveLang] = useState<string>(selectedLanguage || 'en');
-
-  const supportedLanguages = useMemo(() => getSupportedLanguagesForApp(activeApp), [activeApp]);
-
-  useEffect(() => {
-    if (selectedLanguage) {
-      setActiveLang(selectedLanguage.toLowerCase());
-    }
-  }, [selectedLanguage]);
-
-  const handleSwitchLanguage = (code: string) => {
-    const clean = code.toLowerCase();
-    setActiveLang(clean);
-    onLanguageChange?.(clean);
-  };
+  const { scaledTextStyle } = useMcqFontSize();
+  const { settings: appearance } = useMcqAppearance();
+  const appearanceRt = getAppearanceRuntimeStyles(appearance);
+  const isDarkOptions = isAppearanceColorDark(appearance.optionsBg);
+  const bilingualLangPair = useMemo(() => resolveBilingualLanguagePair(activeApp), [activeApp]);
 
   // Timer
   useEffect(() => {
@@ -113,7 +116,7 @@ export default function DesktopPracticeArena({
   };
 
   const currentQ = activeQuestions[currentIndex];
-  const localizedQ = useMemo(() => getLocalizedMcq(currentQ, activeLang), [currentQ, activeLang]);
+  const bilingualQ = useMemo(() => getBilingualMcqPair(currentQ, activeApp), [currentQ, activeApp]);
 
   // Handle answering
   const handleSelectOption = (opt: 'A' | 'B' | 'C' | 'D') => {
@@ -186,9 +189,25 @@ export default function DesktopPracticeArena({
   const userSelection = selectedAnswers[currentQ.id];
   const isAnswered = !!userSelection;
   const isCorrect = userSelection === currentQ.correctOption;
+  const hasAnyExplanation =
+    bilingualQ.english.isExplanationAvailable || bilingualQ.secondary.isExplanationAvailable;
+  const showBesideExplanation =
+    isAnswered && hasAnyExplanation && appearance.explanationPlacement !== 'below';
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto pb-12">
+    <div
+      className="space-y-6 max-w-[1640px] mx-auto pb-12 px-2 sm:px-3 py-2 rounded-2xl transition-all"
+      style={{
+        backgroundColor: appearanceRt.screenBgResolved.includes('gradient') ? appearance.screenBg : appearanceRt.screenBgResolved,
+        backgroundImage: appearanceRt.patternBgImage
+          ? `${appearanceRt.patternBgImage}${appearanceRt.screenBgResolved.includes('gradient') ? `, ${appearanceRt.screenBgResolved}` : ''}`
+          : appearanceRt.screenBgResolved.includes('gradient')
+          ? appearanceRt.screenBgResolved
+          : 'none',
+        backgroundSize: appearanceRt.patternBgSize || 'auto',
+        fontFamily: appearanceRt.fontFamilyCSS,
+      }}
+    >
       {/* 1. TOP SUB-HEADER BAR */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-white/90 border border-indigo-200/80 shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
@@ -221,29 +240,10 @@ export default function DesktopPracticeArena({
             <span>{formatTime(elapsedSeconds)}</span>
           </div>
 
-          {/* Instant Language Switcher (Full Native Names) */}
-          {supportedLanguages.length > 1 && (
-            <div className="flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200 shadow-2xs">
-              <Languages className="w-3.5 h-3.5 text-slate-500 ml-1.5 mr-1" />
-              {supportedLanguages.map((lang) => {
-                const isActive = activeLang.toLowerCase() === lang.code.toLowerCase();
-                return (
-                  <button
-                    key={lang.code}
-                    type="button"
-                    onClick={() => handleSwitchLanguage(lang.code)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900'
-                    }`}
-                  >
-                    {lang.nativeName}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Configured Bilingual Language Pair Indicator */}
+          <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+            <BilingualPairLabel pair={bilingualLangPair} />
+          </div>
 
           {/* Scratchpad Button */}
           <button
@@ -261,120 +261,143 @@ export default function DesktopPracticeArena({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* MAIN QUESTION & OPTIONS PANE (8 COLS) */}
         <div className="lg:col-span-8 space-y-6">
-          {/* QUESTION BOX */}
-          <div className="p-7 rounded-3xl bg-white border border-indigo-200/90 shadow-sm space-y-6">
-            {/* Question Header Line */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                  Q{currentIndex + 1}
-                </span>
-                <span className="text-xs font-bold text-slate-500">
-                  Multiple Choice Question
-                </span>
-              </div>
+          {/* QUESTION + OPTIONS + RIGHT-SIDE EXPLANATION */}
+          <div
+            className={
+              showBesideExplanation
+                ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+                : 'space-y-5'
+            }
+          >
+            <div className={showBesideExplanation ? 'xl:col-span-7 space-y-5 min-w-0' : 'space-y-5 min-w-0'}>
+              {/* Side-by-Side Bilingual Question Stem */}
+              <BilingualQuestionStem
+                pair={bilingualQ}
+                imageUrl={currentQ.imageUrl}
+                appearance={appearance}
+                appearanceRt={appearanceRt}
+                questionNumber={currentIndex + 1}
+                totalQuestions={activeQuestions.length}
+                textStyle={{
+                  ...scaledTextStyle,
+                  fontSize: `calc(1rem * var(--mcq-font-scale, 1) * ${appearance.questionFontScale})`,
+                }}
+              />
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFlaggedQuestions((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
-                    flaggedQuestions[currentQ.id]
-                      ? 'bg-amber-100 text-amber-900 border-amber-300'
-                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                  }`}
-                  title="Flag for revision"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>{flaggedQuestions[currentQ.id] ? 'Flagged' : 'Flag'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Question Text */}
-            <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed font-sans">
-              <MathText text={localizedQ.questionText || currentQ.questionText} />
-            </div>
-
-            {/* Answer Options Stack */}
-            <div className="space-y-3 pt-2">
-              {(['A', 'B', 'C', 'D'] as const).map((optKey) => {
-                const optText = localizedQ.options[optKey] || currentQ.options[optKey];
-                const isSelected = userSelection === optKey;
-                const isCorrectOption = currentQ.correctOption === optKey;
-
-                let stateClass = 'bg-slate-50/80 hover:bg-indigo-50/60 border-slate-200 text-slate-800 hover:border-indigo-300';
-                let badgeClass = 'bg-white text-slate-700 border-slate-300';
-
-                if (isAnswered) {
-                  if (isCorrectOption) {
-                    stateClass = 'bg-emerald-50/90 border-emerald-400 text-emerald-950 font-semibold shadow-xs';
-                    badgeClass = 'bg-emerald-600 text-white border-emerald-600';
-                  } else if (isSelected && !isCorrect) {
-                    stateClass = 'bg-rose-50/90 border-rose-400 text-rose-950';
-                    badgeClass = 'bg-rose-600 text-white border-rose-600';
-                  } else {
-                    stateClass = 'bg-slate-50/50 border-slate-200/80 text-slate-500 opacity-60';
-                  }
-                }
-
-                return (
-                  <button
-                    key={optKey}
-                    type="button"
-                    onClick={() => handleSelectOption(optKey)}
-                    className={`w-full p-4 rounded-2xl border text-left flex items-start gap-4 transition-all cursor-pointer ${stateClass}`}
-                  >
-                    <span className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border ${badgeClass}`}>
-                      {optKey}
+              {/* QUESTION BOX OPTIONS CARD */}
+              <div
+                className="p-4 sm:p-6 space-y-4 transition-all"
+                style={{
+                  background: appearanceRt.optionsBgResolved,
+                  borderRadius: `${appearance.optionRadius + 4}px`,
+                  borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
+                  borderStyle: 'solid',
+                  borderColor: colorWithAlpha(appearance.borderColor, 0.72),
+                  boxShadow: appearanceRt.boxShadow,
+                  backdropFilter: appearanceRt.glassBackdrop,
+                }}
+              >
+                <div className="flex items-center justify-between pb-2.5 border-b" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-7 h-7 rounded-xl text-white font-black text-xs flex items-center justify-center shadow-xs"
+                      style={{ background: appearance.accentColor }}
+                    >
+                      Q{currentIndex + 1}
                     </span>
+                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: appearance.optionsText }}>
+                      Options
+                    </span>
+                  </div>
 
-                    <div className="flex-1 text-sm sm:text-base font-medium leading-relaxed pt-0.5">
-                      <MathText text={optText || `Option ${optKey}`} />
-                    </div>
-
-                    {isAnswered && isCorrectOption && (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-1" />
-                    )}
-                    {isAnswered && isSelected && !isCorrect && (
-                      <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-1" />
-                    )}
+                  <button
+                    type="button"
+                    onClick={() => setFlaggedQuestions((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                      flaggedQuestions[currentQ.id]
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                    }`}
+                    title="Flag for revision"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>{flaggedQuestions[currentQ.id] ? 'Flagged' : 'Flag'}</span>
                   </button>
-                );
-              })}
-            </div>
+                </div>
 
-            {/* Keyboard Shortcuts Hint */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium pt-2 border-t border-slate-100">
-              <span>💡 Keyboard Shortcuts: Press 1-4 or A-D to answer • Left/Right arrow keys to navigate</span>
-              {isAnswered && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedAnswers((prev) => {
-                    const copy = { ...prev };
-                    delete copy[currentQ.id];
-                    return copy;
+                {/* Synchronized Bilingual Answer Options Stack */}
+                <div className="space-y-2.5">
+                  {bilingualQ.optionKeys.map((optKey) => {
+                    const isSelected = userSelection === optKey;
+                    const isCorrectOption = currentQ.correctOption === optKey;
+                    return (
+                      <BilingualOptionRow
+                        key={optKey}
+                        optKey={optKey}
+                        englishText={bilingualQ.english.options[optKey]}
+                        englishAvailable={bilingualQ.english.optionAvailability[optKey]}
+                        secondaryText={bilingualQ.secondary.options[optKey]}
+                        secondaryAvailable={bilingualQ.secondary.optionAvailability[optKey]}
+                        secondaryLang={bilingualQ.secondaryLang}
+                        isSelected={isSelected}
+                        isCorrect={isCorrectOption}
+                        hasAnswered={isAnswered}
+                        revealAnswers={true}
+                        appearance={appearance}
+                        appearanceRt={appearanceRt}
+                        textStyle={{
+                          ...scaledTextStyle,
+                          fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.optionFontScale})`,
+                        }}
+                        onClick={() => handleSelectOption(optKey)}
+                        trailingIndicator={
+                          isAnswered && isCorrectOption ? (
+                            <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#6ee7b7' : appearance.correctColor }} />
+                          ) : isAnswered && isSelected && !isCorrect ? (
+                            <XCircle className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#fda4af' : appearance.incorrectColor }} />
+                          ) : undefined
+                        }
+                      />
+                    );
                   })}
-                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                >
-                  Clear Selection
-                </button>
-              )}
-            </div>
-          </div>
+                </div>
 
-          {/* DETAILED EXPLANATION CARD (Revealed when answered) */}
-          {isAnswered && (
-            <div className="p-6 rounded-3xl bg-gradient-to-br from-[#F5EEFF] via-[#FAF6FF] to-[#EDE9FE] border border-purple-200 shadow-xs space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="flex items-center gap-2 text-purple-900 font-black text-sm">
-                <Sparkles className="w-4 h-4 text-purple-600" />
-                <span>Explanation & Learning Notes</span>
-              </div>
-              <div className="text-sm text-slate-800 leading-relaxed font-sans">
-                <MathText text={localizedQ.explanation || currentQ.explanation || 'Detailed solution explanation is being compiled for this practice question.'} />
+                {/* Keyboard Shortcuts Hint */}
+                <div className="flex items-center justify-between text-[11px] font-medium pt-2 border-t" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.12), color: colorWithAlpha(appearance.optionsText, 0.72) }}>
+                  <span>Keyboard Shortcuts: Press 1-4 or A-D to answer · Left/Right arrow keys to navigate</span>
+                  {isAnswered && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAnswers((prev) => {
+                        const copy = { ...prev };
+                        delete copy[currentQ.id];
+                        return copy;
+                      })}
+                      className="text-xs font-bold cursor-pointer"
+                      style={{ color: appearance.accentColor }}
+                    >
+                      Clear Selection
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          )}
+
+            {/* SYNCHRONIZED PARAGRAPH-ALIGNED BILINGUAL EXPLANATION CARD */}
+            {isAnswered && hasAnyExplanation && (
+              <div className={showBesideExplanation ? 'xl:col-span-5 xl:sticky xl:top-20 min-w-0' : 'w-full min-w-0'}>
+                <BilingualExplanationBlock
+                  pair={bilingualQ}
+                  appearance={appearance}
+                  appearanceRt={appearanceRt}
+                  textStyle={{
+                    ...scaledTextStyle,
+                    fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.explanationFontScale})`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
 
           {/* BOTTOM NAVIGATION ACTIONS */}
           <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white border border-indigo-200/80 shadow-xs">

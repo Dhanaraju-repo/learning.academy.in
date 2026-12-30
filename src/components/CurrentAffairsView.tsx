@@ -18,13 +18,13 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
-  Crown,
   ExternalLink,
   FileText,
   Globe,
   Lightbulb,
   Link2,
   Loader2,
+  Menu,
   Newspaper,
   Search,
   Sparkles,
@@ -34,6 +34,8 @@ import {
   Eye,
   Play,
   Award,
+  Palette,
+  Type,
 } from 'lucide-react';
 import { isBookmarked, toggleBookmarkCA, fetchBookmarks } from '../services/bookmarkService';
 import MathText from './MathText';
@@ -44,6 +46,14 @@ import InAppPdfViewer from './InAppPdfViewer';
 import CurrentAffairsMcqRunner from './CurrentAffairsMcqRunner';
 import BackButton from './ui/BackButton';
 import { registerBackLayer, pushBrowserHistoryStep } from '../lib/backNavigation';
+import { getBilingualArticlePair } from '../lib/examLanguages';
+import {
+  BilingualExternalArticleReader,
+  BilingualMissingNotice,
+  BilingualPairLabel,
+  BilingualTheoryContent,
+  splitAlignedParagraphs,
+} from './BilingualPanel';
 
 interface CurrentAffairsViewProps {
   activeApp: AppConfig;
@@ -56,9 +66,10 @@ interface CurrentAffairsViewProps {
   onLanguageChange?: (lang: string) => void;
   isDesktopMode?: boolean;
   onOpenPracticeAppearance?: () => void;
+  onOpenSettings?: () => void;
 }
 
-type ActiveSection = 'hub' | 'articles' | 'facts' | 'mcqs' | 'pdfs';
+type ActiveSection = 'hub' | 'articles' | 'mcqs' | 'pdfs';
 
 interface ExternalPreviewState {
   loading: boolean;
@@ -293,93 +304,130 @@ function matchesAppTarget(appIds: string[] | undefined, activeApp: AppConfig): b
 function getCategoryBadgeStyle(category?: string): string {
   const c = (category || 'National').toLowerCase();
   if (c.includes('science') || c.includes('tech') || c.includes('space')) {
-    return 'bg-[#D7EAFF] text-[#114A94] border border-[#A8CCF8]';
+    return 'bg-[#BAE6FD] text-[#0C4A6E] border border-[#38BDF8]';
   }
   if (c.includes('polity') || c.includes('governance') || c.includes('constit')) {
-    return 'bg-[#EAE0FF] text-[#52279B] border border-[#CBB5FA]';
+    return 'bg-[#DDD6FE] text-[#4C1D95] border border-[#A78BFA]';
   }
   if (c.includes('econ') || c.includes('budget') || c.includes('bank')) {
-    return 'bg-[#FDEBC2] text-[#8E4F07] border border-[#EDC678]';
+    return 'bg-[#FDE68A] text-[#78350F] border border-[#F59E0B]';
   }
   if (c.includes('inter') || c.includes('world') || c.includes('global')) {
-    return 'bg-[#D6F1FE] text-[#05527A] border border-[#9CD8F8]';
+    return 'bg-[#A5F3FC] text-[#155E75] border border-[#22D3EE]';
   }
   if (c.includes('state') || c.includes('ap') || c.includes('telangana')) {
-    return 'bg-[#FFE0EE] text-[#9A144A] border border-[#F8B4D2]';
+    return 'bg-[#FECDD3] text-[#881337] border border-[#FB7185]';
   }
   if (c.includes('sport') || c.includes('award')) {
-    return 'bg-[#FFE7CF] text-[#B53D0A] border border-[#F8BE8C]';
+    return 'bg-[#F5D0FE] text-[#701A75] border border-[#E879F9]';
   }
-  return 'bg-[#D6F5E7] text-[#0E5C3E] border border-[#9EDEC1]';
+  return 'bg-[#A7F3D0] text-[#065F46] border border-[#34D399]';
 }
 
 function getCalmMcqCategoryBadge(category?: string): string {
   const c = (category || 'Mixed').toLowerCase();
   if (c.includes('polity') || c.includes('governance') || c.includes('constit')) {
-    return 'bg-[#EFEBF8] text-[#4B4470] border border-[#DDD5EE]';
+    return 'bg-[#DDD6FE] text-[#4C1D95] border border-[#A78BFA]';
   }
   if (c.includes('science') || c.includes('tech') || c.includes('space')) {
-    return 'bg-[#E9F0F8] text-[#355373] border border-[#CFDDED]';
+    return 'bg-[#BAE6FD] text-[#0C4A6E] border border-[#38BDF8]';
   }
   if (c.includes('econ') || c.includes('budget') || c.includes('bank')) {
-    return 'bg-[#F5EFE4] text-[#735B3A] border border-[#E5D7BE]';
+    return 'bg-[#FDE68A] text-[#78350F] border border-[#F59E0B]';
   }
   if (c.includes('inter') || c.includes('world') || c.includes('global')) {
-    return 'bg-[#E7F2F1] text-[#285B57] border border-[#CBE0DD]';
+    return 'bg-[#A5F3FC] text-[#155E75] border border-[#22D3EE]';
   }
-  return 'bg-[#F2F1F6] text-[#454D62] border border-[#DEDCE8]';
+  return 'bg-[#FBCFE8] text-[#831843] border border-[#F472B6]';
 }
 
 function getCategoryCardSurface(category?: string): { card: string; dateBadge: string; arrow: string } {
   const c = (category || 'National').toLowerCase();
   if (c.includes('science') || c.includes('tech') || c.includes('space')) {
     return {
-      card: 'bg-gradient-to-br from-[#ECF5FF] via-[#F2F7FF] to-[#E4EFFF] border-[#B8D5F9] hover:border-[#7DB3F5]',
-      dateBadge: 'bg-[#DCEBFF] text-[#154A8A]',
-      arrow: 'bg-[#DCEBFF] group-hover:bg-[#1757A8] text-[#1757A8] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#DFF3FF] via-[#E0F2FE] to-[#DBEAFE] border-[#7DD3FC] hover:border-[#0EA5E9]',
+      dateBadge: 'bg-[#BAE6FD] text-[#075985]',
+      arrow: 'bg-[#0EA5E9] group-hover:bg-[#0369A1] text-[#FFFDF7]',
     };
   }
   if (c.includes('polity') || c.includes('governance') || c.includes('constit')) {
     return {
-      card: 'bg-gradient-to-br from-[#F4EEFF] via-[#F7F3FF] to-[#ECE4FF] border-[#D3C1FA] hover:border-[#A888F2]',
-      dateBadge: 'bg-[#EAE0FF] text-[#52279B]',
-      arrow: 'bg-[#EAE0FF] group-hover:bg-[#5B32A3] text-[#5B32A3] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#EDE9FE] via-[#F3E8FF] to-[#E0E7FF] border-[#C4B5FD] hover:border-[#8B5CF6]',
+      dateBadge: 'bg-[#DDD6FE] text-[#4C1D95]',
+      arrow: 'bg-[#7C3AED] group-hover:bg-[#5B21B6] text-[#FFFDF7]',
     };
   }
   if (c.includes('econ') || c.includes('budget') || c.includes('bank')) {
     return {
-      card: 'bg-gradient-to-br from-[#FFF7DF] via-[#FFFBEF] to-[#FDEFC7] border-[#ECD08A] hover:border-[#D9A744]',
-      dateBadge: 'bg-[#FDEBC2] text-[#8E4F07]',
-      arrow: 'bg-[#FDEBC2] group-hover:bg-[#B4690E] text-[#B4690E] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#FEF3C7] via-[#FFEDD5] to-[#FDE68A]/70 border-[#FCD34D] hover:border-[#F59E0B]',
+      dateBadge: 'bg-[#FDE68A] text-[#92400E]',
+      arrow: 'bg-[#D97706] group-hover:bg-[#B45309] text-[#FFFDF7]',
     };
   }
   if (c.includes('inter') || c.includes('world') || c.includes('global')) {
     return {
-      card: 'bg-gradient-to-br from-[#E6F7FF] via-[#F0FAFF] to-[#DCF2FC] border-[#A9DCF5] hover:border-[#5BB5E5]',
-      dateBadge: 'bg-[#D6F1FE] text-[#05527A]',
-      arrow: 'bg-[#D6F1FE] group-hover:bg-[#07699C] text-[#07699C] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#CFFAFE] via-[#E0F2FE] to-[#CCFBF1] border-[#67E8F9] hover:border-[#06B6D4]',
+      dateBadge: 'bg-[#A5F3FC] text-[#155E75]',
+      arrow: 'bg-[#0891B2] group-hover:bg-[#0E7490] text-[#FFFDF7]',
     };
   }
   if (c.includes('state') || c.includes('ap') || c.includes('telangana')) {
     return {
-      card: 'bg-gradient-to-br from-[#FFF0F6] via-[#FFF5F9] to-[#FFE3EF] border-[#F4C2D7] hover:border-[#E285AD]',
-      dateBadge: 'bg-[#FFE0EE] text-[#9A144A]',
-      arrow: 'bg-[#FFE0EE] group-hover:bg-[#BE185D] text-[#BE185D] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#FFE4E6] via-[#FCE7F3] to-[#FFEDD5] border-[#FDA4AF] hover:border-[#F43F5E]',
+      dateBadge: 'bg-[#FECDD3] text-[#9F1239]',
+      arrow: 'bg-[#E11D48] group-hover:bg-[#BE123C] text-[#FFFDF7]',
     };
   }
   if (c.includes('sport') || c.includes('award')) {
     return {
-      card: 'bg-gradient-to-br from-[#FFF3E6] via-[#FFF8F0] to-[#FFE7D0] border-[#F4C79C] hover:border-[#E69348]',
-      dateBadge: 'bg-[#FFE7CF] text-[#B53D0A]',
-      arrow: 'bg-[#FFE7CF] group-hover:bg-[#C2410C] text-[#C2410C] group-hover:text-white',
+      card: 'bg-gradient-to-br from-[#FAE8FF] via-[#FCE7F3] to-[#EDE9FE] border-[#F0ABFC] hover:border-[#D946EF]',
+      dateBadge: 'bg-[#F5D0FE] text-[#86198F]',
+      arrow: 'bg-[#C026D3] group-hover:bg-[#A21CAF] text-[#FFFDF7]',
     };
   }
   return {
-    card: 'bg-gradient-to-br from-[#EAFBF3] via-[#F2FDF7] to-[#DEF7EB] border-[#AEDFC7] hover:border-[#5DBB8E]',
-    dateBadge: 'bg-[#D6F5E7] text-[#0E5C3E]',
-    arrow: 'bg-[#D6F5E7] group-hover:bg-[#0D5D46] text-[#0D5D46] group-hover:text-white',
+    card: 'bg-gradient-to-br from-[#CCFBF1] via-[#D1FAE5] to-[#E0F2FE] border-[#5EEAD4] hover:border-[#14B8A6]',
+    dateBadge: 'bg-[#99F6E4] text-[#115E59]',
+    arrow: 'bg-[#0D9488] group-hover:bg-[#0F766E] text-[#FFFDF7]',
   };
 }
+
+const MCQ_PACK_SURFACES = [
+  {
+    card: 'bg-gradient-to-br from-[#EDE9FE] via-[#FCE7F3] to-[#E0E7FF] border-[#C4B5FD] hover:border-[#8B5CF6]',
+    monthBadge: 'bg-[#DDD6FE] text-[#4C1D95] border-[#A78BFA]',
+    button: 'bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#DB2777]',
+  },
+  {
+    card: 'bg-gradient-to-br from-[#CCFBF1] via-[#E0F2FE] to-[#D1FAE5] border-[#5EEAD4] hover:border-[#0D9488]',
+    monthBadge: 'bg-[#99F6E4] text-[#115E59] border-[#2DD4BF]',
+    button: 'bg-gradient-to-r from-[#0D9488] via-[#0891B2] to-[#2563EB]',
+  },
+  {
+    card: 'bg-gradient-to-br from-[#FEF3C7] via-[#FFEDD5] to-[#FCE7F3] border-[#FCD34D] hover:border-[#F59E0B]',
+    monthBadge: 'bg-[#FDE68A] text-[#92400E] border-[#F59E0B]',
+    button: 'bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#DB2777]',
+  },
+  {
+    card: 'bg-gradient-to-br from-[#DBEAFE] via-[#E0E7FF] to-[#FAE8FF] border-[#93C5FD] hover:border-[#3B82F6]',
+    monthBadge: 'bg-[#BFDBFE] text-[#1E3A8A] border-[#60A5FA]',
+    button: 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#9333EA]',
+  },
+];
+
+const PDF_COVER_GRADIENTS = [
+  'bg-gradient-to-br from-[#0284C7] via-[#4F46E5] to-[#C026D3]',
+  'bg-gradient-to-br from-[#0D9488] via-[#0284C7] to-[#6366F1]',
+  'bg-gradient-to-br from-[#D97706] via-[#EC4899] to-[#7C3AED]',
+  'bg-gradient-to-br from-[#2563EB] via-[#7C3AED] to-[#DB2777]',
+];
+
+const PDF_FOOTER_SURFACES = [
+  'bg-gradient-to-r from-[#DBEAFE] to-[#EDE9FE]',
+  'bg-gradient-to-r from-[#CCFBF1] to-[#E0F2FE]',
+  'bg-gradient-to-r from-[#FEF3C7] to-[#FCE7F3]',
+  'bg-gradient-to-r from-[#E0E7FF] to-[#FAE8FF]',
+];
 
 function formatEditorialDate(dateStr?: string): string {
   if (!dateStr) return '15 Nov 2026';
@@ -577,7 +625,7 @@ function PdfFeatureIcon() {
 // Bespoke Quick Study Stacked Emerald Books + Olive Branch SVG matching screenshot
 function QuickStudyBooksIllustration() {
   return (
-    <svg viewBox="0 0 185 88" fill="none" className="w-[120px] h-[60px] sm:w-[165px] sm:h-[80px] shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 185 88" fill="none" className="w-[88px] h-[46px] sm:w-[140px] sm:h-[70px] md:w-[165px] md:h-[80px] shrink-0 hidden sm:block" aria-hidden="true">
       {/* Soft warm shadow */}
       <ellipse cx="118" cy="76" rx="54" ry="8" fill="#C9B98A" opacity="0.35" />
       {/* Olive branch left */}
@@ -828,7 +876,7 @@ function generateFallbackEditionPdf(
   doc.setTextColor(226, 244, 238);
   doc.text(subtitle, margin, 120);
   doc.setFontSize(9.5);
-  doc.text('Complete Exam-Oriented Magazine • Articles • Important Facts', margin, 140);
+  doc.text('Complete Free Exam-Oriented Magazine • Articles • Monthly Digest', margin, 140);
 
   let y = 195;
 
@@ -876,16 +924,17 @@ function generateFallbackEditionPdf(
     y += 14;
   });
 
-  // Quick Study Important Facts Page
-  doc.addPage();
-  y = 58;
-  doc.setFillColor(246, 241, 223);
-  doc.roundedRect(margin, y - 20, maxWidth, 42, 8, 8, 'F');
-  doc.setTextColor(7, 64, 54);
-  doc.setFont('times', 'bold');
-  doc.setFontSize(16);
-  doc.text('Quick Study — Important Facts & Revision Points', margin + 14, y + 6);
-  y += 44;
+  // Quick Revision Summary Page
+  if (facts.length > 0) {
+    doc.addPage();
+    y = 58;
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(margin, y - 20, maxWidth, 42, 8, 8, 'F');
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(16);
+    doc.text('Quick Study — Key Revision Points', margin + 14, y + 6);
+    y += 44;
 
   facts.slice(0, 8).forEach((fact, idx) => {
     if (y > pageHeight - 110) {
@@ -914,6 +963,7 @@ function generateFallbackEditionPdf(
     });
     y += 12;
   });
+  }
 
   const arrayBuffer = doc.output('arraybuffer');
   return new Uint8Array(arrayBuffer);
@@ -930,6 +980,7 @@ export default function CurrentAffairsView({
   onLanguageChange,
   isDesktopMode = false,
   onOpenPracticeAppearance,
+  onOpenSettings,
 }: CurrentAffairsViewProps) {
   const { scaledTextStyle } = useMcqFontSize();
 
@@ -954,9 +1005,15 @@ export default function CurrentAffairsView({
 
   const initialSavedState = readSavedState();
 
-  const [activeSection, setActiveSection] = useState<ActiveSection>(
-    initialSavedState.activeSection || 'hub'
-  );
+  const safeSavedSection: ActiveSection =
+    initialSavedState.activeSection === 'articles' ||
+    initialSavedState.activeSection === 'mcqs' ||
+    initialSavedState.activeSection === 'pdfs'
+      ? initialSavedState.activeSection
+      : 'hub';
+
+  const [activeSection, setActiveSection] = useState<ActiveSection>(safeSavedSection);
+  const [isCaMenuOpen, setIsCaMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(Boolean(initialSavedState.searchQuery));
   const [searchQuery, setSearchQuery] = useState(initialSavedState.searchQuery || '');
 
@@ -1033,6 +1090,8 @@ export default function CurrentAffairsView({
 
   const navigateToSection = useCallback(
     (section: ActiveSection) => {
+      setIsCaMenuOpen(false);
+      setSelectedArticle(null);
       if (section !== activeSection) {
         if (section !== 'hub') {
           pushBrowserHistoryStep(`ca-${section}`);
@@ -1044,21 +1103,28 @@ export default function CurrentAffairsView({
   );
 
   const openArticleModal = useCallback((article: CurrentAffairsItem) => {
+    setIsCaMenuOpen(false);
     pushBrowserHistoryStep(`ca-article-${article.id}`);
     setSelectedArticle(article);
   }, []);
 
-  const openFactModal = useCallback((fact: CurrentAffairsFact) => {
-    pushBrowserHistoryStep(`ca-fact-${fact.id}`);
-    setSelectedFactLink(fact);
-  }, []);
-
   const openMcqPack = useCallback((pack: CurrentAffairsMcqPack) => {
+    setIsCaMenuOpen(false);
     pushBrowserHistoryStep(`ca-mcq-${pack.id}`);
     setActiveMcqPack(pack);
   }, []);
 
-  // Register nested Back layers so Back closes reader modals first, then returns sub-sections to Hub
+  // Register nested Back layers so Back closes drawer first, then modals, then returns sub-sections to Hub
+  useEffect(() => {
+    return registerBackLayer('current-affairs-drawer', 90, () => {
+      if (isCaMenuOpen) {
+        setIsCaMenuOpen(false);
+        return true;
+      }
+      return false;
+    });
+  }, [isCaMenuOpen]);
+
   useEffect(() => {
     return registerBackLayer('current-affairs-modals', 85, () => {
       if (selectedArticle) {
@@ -1084,16 +1150,17 @@ export default function CurrentAffairsView({
   }, [activeSection]);
 
   useEffect(() => {
-    if (!selectedArticle && !selectedFactLink) return;
+    if (!isCaMenuOpen && !selectedArticle && !selectedFactLink) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (selectedArticle) setSelectedArticle(null);
+        if (isCaMenuOpen) setIsCaMenuOpen(false);
+        else if (selectedArticle) setSelectedArticle(null);
         else if (selectedFactLink) setSelectedFactLink(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedArticle, selectedFactLink]);
+  }, [isCaMenuOpen, selectedArticle, selectedFactLink]);
 
   useEffect(() => {
     fetchBookmarks('default_user_1', activeApp?.id).then((data) => {
@@ -1394,340 +1461,126 @@ export default function CurrentAffairsView({
 
   const heroEditionBadge = featuredMagazine?.editionBadge || 'MONTHLY EDITION';
 
+  const caNavItems: Array<{
+    id: ActiveSection;
+    label: string;
+    count?: number;
+    icon: React.ReactNode;
+    inactiveClass: string;
+    activeClass: string;
+    badgeInactive: string;
+  }> = [
+    {
+      id: 'hub',
+      label: 'Editorial Hub',
+      icon: <Sparkles className="w-3.5 h-3.5" />,
+      inactiveClass: 'bg-[#EDE9FE] border-[#C4B5FD] text-[#4C1D95] hover:bg-[#DDD6FE]',
+      activeClass: 'bg-gradient-to-r from-[#5B21B6] via-[#6D28D9] to-[#4F46E5] border-transparent text-[#FFFDF7] shadow-md',
+      badgeInactive: 'bg-[#DDD6FE] text-[#4C1D95]',
+    },
+    {
+      id: 'articles',
+      label: 'Articles',
+      count: effectiveArticles.length,
+      icon: <Newspaper className="w-3.5 h-3.5" />,
+      inactiveClass: 'bg-[#CCFBF1] border-[#5EEAD4] text-[#0F766E] hover:bg-[#99F6E4]',
+      activeClass: 'bg-gradient-to-r from-[#0D9488] via-[#0891B2] to-[#0284C7] border-transparent text-[#FFFDF7] shadow-md',
+      badgeInactive: 'bg-[#99F6E4] text-[#115E59]',
+    },
+    {
+      id: 'mcqs',
+      label: 'Practice MCQs',
+      count: effectiveMcqPacks.length,
+      icon: <Target className="w-3.5 h-3.5" />,
+      inactiveClass: 'bg-[#FCE7F3] border-[#F9A8D4] text-[#9D174D] hover:bg-[#FBCFE8]',
+      activeClass: 'bg-gradient-to-r from-[#C026D3] via-[#9333EA] to-[#DB2777] border-transparent text-[#FFFDF7] shadow-md',
+      badgeInactive: 'bg-[#FBCFE8] text-[#831843]',
+    },
+    {
+      id: 'pdfs',
+      label: 'Monthly PDFs',
+      count: Math.max(1, adminMagazines.length),
+      icon: <FileText className="w-3.5 h-3.5" />,
+      inactiveClass: 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1] hover:bg-[#BAE6FD]',
+      activeClass: 'bg-gradient-to-r from-[#0284C7] via-[#2563EB] to-[#4F46E5] border-transparent text-[#FFFDF7] shadow-md',
+      badgeInactive: 'bg-[#BAE6FD] text-[#075985]',
+    },
+  ];
+
+  const currentArticleIndex = useMemo(() => {
+    if (!selectedArticle) return -1;
+    return filteredArticles.findIndex((a) => a.id === selectedArticle.id);
+  }, [filteredArticles, selectedArticle]);
+
+  const prevArticle =
+    currentArticleIndex > 0 ? filteredArticles[currentArticleIndex - 1] : null;
+  const nextArticle =
+    currentArticleIndex >= 0 && currentArticleIndex < filteredArticles.length - 1
+      ? filteredArticles[currentArticleIndex + 1]
+      : null;
+
   return (
     <div
-      className={`relative px-3 sm:px-5 ${isDesktopMode ? 'lg:px-8 rounded-3xl min-h-full' : 'min-h-screen md:min-h-[95vh] md:rounded-3xl lg:rounded-[2.5rem]'} pt-3 ${
-        activeSection === 'hub' ? 'pb-12' : 'pb-8'
-      } ${
-        activeSection === 'mcqs'
-          ? 'bg-gradient-to-br from-[#FAF8F4] via-[#F2EFF9] via-[#EDF4FA] to-[#EBF5F4] border border-[#DED9EA]/85 transition-colors duration-300'
-          : 'bg-gradient-to-br from-[#D5F4EE] via-[#EFF8E9] via-[#FDF1D7] to-[#DCEBFF] border border-[#BBE4DC]/70'
-      } overflow-hidden`}
+      className={`relative w-full min-h-full px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-3.5 sm:pt-4 ${
+        activeSection === 'hub' ? 'pb-12' : 'pb-10'
+      } bg-gradient-to-br from-[#EDE4FF] via-[#DCEEFF] to-[#D6F5EB] overflow-x-clip`}
     >
-      {/* Atmospheric Orbs */}
+      {/* Vibrant Soft Chromatic Ambient Glows */}
       <div
-        className={`pointer-events-none select-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl ${
-          activeSection === 'mcqs' ? 'bg-[#DCD4F2]/35' : 'bg-[#6EE7B7]/25'
-        }`}
+        className="pointer-events-none select-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-[#C084FC]/35 blur-3xl"
         aria-hidden="true"
       />
       <div
-        className={`pointer-events-none select-none absolute top-1/3 -left-24 w-64 h-64 rounded-full blur-3xl ${
-          activeSection === 'mcqs' ? 'bg-[#C7DCF0]/30' : 'bg-[#93C5FD]/25'
-        }`}
+        className="pointer-events-none select-none absolute top-1/3 -left-24 w-72 h-72 rounded-full bg-[#5EEAD4]/35 blur-3xl"
         aria-hidden="true"
       />
       <div
-        className={`pointer-events-none select-none absolute -bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl ${
-          activeSection === 'mcqs' ? 'bg-[#E8DBC4]/35' : 'bg-[#FCD34D]/25'
-        }`}
+        className="pointer-events-none select-none absolute -bottom-24 right-1/4 w-80 h-80 rounded-full bg-[#FDBA74]/30 blur-3xl"
         aria-hidden="true"
       />
 
-      {/* Subtle Botanical Corner Watermarks */}
-      <svg
-        viewBox="0 0 180 180"
-        fill="none"
-        className="pointer-events-none select-none absolute -top-4 -left-6 w-36 h-36 sm:w-52 sm:h-52 opacity-55"
-        aria-hidden="true"
-      >
-        <path
-          d="M-10 35C35 55 68 96 105 130C62 115 24 90 -10 56V35Z"
-          fill="#E5C88B"
-          opacity="0.45"
-        />
-        <path
-          d="M-5 80C40 94 78 122 124 140C72 138 30 120 -5 102V80Z"
-          fill="#8CD4BF"
-          opacity="0.45"
-        />
-      </svg>
-      <svg
-        viewBox="0 0 200 180"
-        fill="none"
-        className="pointer-events-none select-none absolute -top-2 -right-4 w-40 h-40 sm:w-56 sm:h-56 opacity-75"
-        aria-hidden="true"
-      >
-        <path
-          d="M210 52C172 62 146 92 132 132C168 122 194 94 210 52Z"
-          fill="#7BC5B3"
-          opacity="0.55"
-        />
-        <path
-          d="M190 48C144 52 112 78 88 124C130 108 164 82 190 48Z"
-          fill="#EBD2A0"
-          opacity="0.5"
-        />
-        <path
-          d="M206 102C182 104 166 116 154 134C178 128 194 118 206 102Z"
-          fill="#93C5FD"
-          opacity="0.45"
-        />
-      </svg>
-
-      {/* Main Editorial Column: full-width in Desktop Mode with Side Navigation Rail, centered editorial max-w-3xl on mobile */}
-      <div className={`relative z-10 ${isDesktopMode ? 'w-full max-w-full flex flex-col lg:flex-row gap-5 items-start' : 'mx-auto max-w-3xl'}`}>
-        {isDesktopMode && (
-          <aside
-            className={`hidden lg:flex flex-col w-60 xl:w-64 shrink-0 lg:sticky lg:top-3 rounded-2xl p-3.5 space-y-3.5 transition-colors duration-300 ${
-              activeSection === 'mcqs'
-                ? 'bg-[#FCFBF8]/90 backdrop-blur-md border border-[#DED9EA] shadow-[0_10px_28px_-12px_rgba(45,58,84,0.1)]'
-                : 'bg-gradient-to-b from-[#E5F8F3]/95 via-[#FBF4E3]/95 to-[#E6EFFF]/95 border-2 border-[#B3DFD5] shadow-md'
-            }`}
-          >
-            <div
-              className={`rounded-xl p-3 text-white shadow-xs ${
-                activeSection === 'mcqs'
-                  ? 'bg-gradient-to-r from-[#4A6280] via-[#506E7B] to-[#5B6894]'
-                  : 'bg-gradient-to-r from-[#05443C] via-[#0B5D59] to-[#13547A]'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Globe className={`w-4 h-4 shrink-0 ${activeSection === 'mcqs' ? 'text-[#EAE0CC]' : 'text-[#F3D88B]'}`} />
-                <span className="text-xs font-black tracking-tight truncate">Current Affairs Nav</span>
-              </div>
-              <p className={`text-[10px] mt-0.5 truncate ${activeSection === 'mcqs' ? 'text-slate-100/85' : 'text-teal-100'}`}>
-                Switch sections or filter articles
-              </p>
-            </div>
-
-            <nav className="space-y-1.5">
-              {(activeSection === 'mcqs'
-                ? [
-                    {
-                      id: 'hub' as const,
-                      label: 'Editorial Hub',
-                      count: undefined,
-                      activeClass: 'from-[#4E698A] to-[#5B6C9B] text-white border-transparent shadow-xs',
-                      idleClass: 'from-[#FAF8F4] to-[#F5EFE4] text-[#3B3F52] border-[#E3DDD0]',
-                    },
-                    {
-                      id: 'articles' as const,
-                      label: 'Articles & Analysis',
-                      count: effectiveArticles.length,
-                      activeClass: 'from-[#457A73] to-[#3B6B68] text-white border-transparent shadow-xs',
-                      idleClass: 'from-[#F1F8F6] to-[#E9F3F2] text-[#284E4A] border-[#D0E3E0]',
-                    },
-                    {
-                      id: 'facts' as const,
-                      label: 'Important Facts',
-                      count: effectiveFacts.length,
-                      activeClass: 'from-[#7B6948] to-[#8F7953] text-white border-transparent shadow-xs',
-                      idleClass: 'from-[#FAF6ED] to-[#F4EDE0] text-[#5C4B2E] border-[#E5D9C3]',
-                    },
-                    {
-                      id: 'mcqs' as const,
-                      label: 'Practice MCQs',
-                      count: effectiveMcqPacks.length,
-                      activeClass: 'from-[#4E698A] to-[#5B6C9B] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#F2EFF9] to-[#EDF2FA] text-[#333B52] border-[#DCD6EC]',
-                    },
-                    {
-                      id: 'pdfs' as const,
-                      label: 'Monthly PDFs',
-                      count: Math.max(1, adminMagazines.length),
-                      activeClass: 'from-[#6D5A73] to-[#7D6682] text-white border-transparent shadow-xs',
-                      idleClass: 'from-[#F7F3F7] to-[#F1ECF3] text-[#4E3C54] border-[#E2D8E5]',
-                    },
-                  ]
-                : [
-                    {
-                      id: 'hub' as const,
-                      label: 'Editorial Hub',
-                      count: undefined,
-                      activeClass: 'from-[#EA580C] to-[#F59E0B] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#FFE8D4] to-[#FFF2DF] text-orange-950 border-orange-200',
-                    },
-                    {
-                      id: 'articles' as const,
-                      label: 'Articles & Analysis',
-                      count: effectiveArticles.length,
-                      activeClass: 'from-[#059669] to-[#0D9488] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#DDF9EE] to-[#E3FBF8] text-teal-950 border-teal-200',
-                    },
-                    {
-                      id: 'facts' as const,
-                      label: 'Important Facts',
-                      count: effectiveFacts.length,
-                      activeClass: 'from-[#D97706] to-[#B45309] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#FEF3C7] to-[#FFEDD5] text-amber-950 border-amber-200',
-                    },
-                    {
-                      id: 'mcqs' as const,
-                      label: 'Practice MCQs',
-                      count: effectiveMcqPacks.length,
-                      activeClass: 'from-[#4E698A] to-[#5B6C9B] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#F2EFF9] to-[#EDF2FA] text-[#2F3854] border-[#DCD6EC]',
-                    },
-                    {
-                      id: 'pdfs' as const,
-                      label: 'Monthly PDFs',
-                      count: Math.max(1, adminMagazines.length),
-                      activeClass: 'from-[#C94444] to-[#E11D48] text-white border-transparent shadow-sm',
-                      idleClass: 'from-[#FFE4E6] to-[#FFEBE8] text-rose-950 border-rose-200',
-                    },
-                  ]
-              ).map((nav) => {
-                const isActive = activeSection === nav.id;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => navigateToSection(nav.id)}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer bg-gradient-to-r ${
-                      isActive ? nav.activeClass : `${nav.idleClass} hover:brightness-98`
-                    }`}
-                  >
-                    <span className="truncate whitespace-nowrap">{nav.label}</span>
-                    {nav.count !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums shrink-0 ${
-                          isActive ? 'bg-white/25 text-white' : 'bg-white/85 text-slate-700'
-                        }`}
-                      >
-                        {nav.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {activeSection === 'articles' && (
-              <div className="pt-2.5 border-t border-[#E4D1B4]/80 space-y-2">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#074036]">
-                    Article Topics
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setArticleBookmarkedOnly((prev) => !prev)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold cursor-pointer transition-colors ${
-                      articleBookmarkedOnly
-                        ? 'bg-[#08463B] text-[#FAF1D4]'
-                        : 'bg-white/80 text-[#08463B] border border-[#DFD1B4]'
-                    }`}
-                  >
-                    {articleBookmarkedOnly ? 'Saved Only' : 'All Saved'}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {articleCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setArticleCategoryFilter(cat)}
-                      className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer transition-all border ${
-                        articleCategoryFilter === cat
-                          ? 'bg-[#08463B] text-[#FAF1D4] border-[#08463B]'
-                          : 'bg-white/90 text-[#1F4A41] border-[#E4D9C2] hover:bg-[#FCF4E2]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => handleOpenMagazinePdf(featuredMagazine)}
-              className="w-full p-2.5 rounded-xl bg-gradient-to-r from-[#05443C] via-[#0D6256] to-[#13547A] text-white text-left shadow-xs hover:brightness-105 transition-all cursor-pointer flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <span className="text-[9px] font-black uppercase tracking-wider text-[#F3D88B] block">
-                  Featured Digest
-                </span>
-                <span className="text-xs font-extrabold truncate block">{heroEditionTitle}</span>
-              </div>
-              <ArrowRight className="w-4 h-4 shrink-0 text-[#F3D88B]" />
-            </button>
-          </aside>
-        )}
-
-        <div className={isDesktopMode ? 'flex-1 min-w-0 w-full' : 'w-full'}>
+      {/* Full-Width Main Content Container */}
+      <div className="relative z-10 w-full">
+        <div className="w-full">
         {activeSection === 'hub' ? (
-          /* HUB TOP HEADER (Left slot reserved for common side navigation button on mobile) */
-          <header className="flex items-center justify-between gap-2.5 pb-2.5">
-            {!isDesktopMode && (
-              <div className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" aria-hidden="true" />
-            )}
+          /* HUB TOP HEADER — Compact Hamburger Menu (CA-only nav) + Clear Back Navigation */
+          <header className="flex items-center justify-between gap-2.5 sm:gap-3 pb-3.5">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setIsCaMenuOpen(true)}
+                aria-label="Open Current Affairs Menu"
+                title="Current Affairs Menu"
+                className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-gradient-to-br from-[#6D28D9] to-[#0891B2] hover:brightness-110 text-[#FFFDF7] shadow-sm flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
 
-            {/* Redesigned Editorial Brand Title Block (slightly smaller, shifted left, vibrant complementary surface) */}
-            <div className="flex-1 min-w-0">
-              <div className="inline-flex flex-col items-start text-left max-w-full rounded-2xl bg-gradient-to-r from-[#E4F7EE]/95 via-[#FBF5E4]/95 to-[#E3F2FD]/95 border border-[#D8C596]/85 shadow-[0_6px_20px_-8px_rgba(7,66,55,0.18)] px-3.5 py-2 sm:px-4.5 sm:py-2.5 backdrop-blur-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="scale-90 origin-left shrink-0">
-                    <HeaderCalendarIcon />
+              <BackButton
+                onClick={onBackToHome}
+                label="Back"
+                variant="indigo"
+                size="md"
+                ariaLabel="Back to Exam Dashboard"
+                className="rounded-2xl border-2 border-[#A78BFA] shadow-xs"
+              />
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10.5px] font-black uppercase tracking-[0.14em] text-[#5B21B6]">
+                    Current Affairs
                   </span>
-                  <span className="font-sans text-[11px] sm:text-[12.5px] font-extrabold uppercase tracking-[0.16em] text-[#B4690E]">
-                    Monthly
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#0D9488] to-[#0891B2] text-[#FFFDF7] text-[9.5px] font-bold uppercase tracking-wider shadow-2xs">
+                    Free Access
                   </span>
-                  <span className="h-1 w-1 rounded-full bg-[#137963]/70" />
-                  <span className="hidden sm:inline-block h-[1.5px] w-7 rounded-full bg-gradient-to-r from-[#D49B35] to-transparent" />
                 </div>
-
-                <h1 className="font-['Merriweather',Georgia,serif] font-black text-[#063E34] text-[19px] sm:text-[23px] lg:text-[25px] leading-[1.12] tracking-tight mt-0.5 truncate max-w-full">
-                  Current Affairs
+                <h1 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[18px] sm:text-[26px] leading-tight tracking-tight truncate">
+                  Editorial Reading Hub
                 </h1>
-
-                <div className="flex items-center gap-2 mt-0.5">
-                  <p className="text-[10.5px] sm:text-[11.5px] font-semibold text-[#1D5B4F] tracking-wide">
-                    Stay Informed <span className="mx-1 text-[#C58E2B] font-black">•</span> Stay Ahead
-                  </p>
-                  <LotusEmblem className="w-4 h-3.5 shrink-0 opacity-90" />
-                </div>
               </div>
             </div>
 
-            {/* Right Circular Search Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setSearchOpen((prev) => {
-                  if (prev) setSearchQuery('');
-                  return !prev;
-                });
-              }}
-              aria-label="Search Current Affairs"
-              title="Search Current Affairs"
-              className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full border shadow-[0_2px_8px_rgba(120,90,35,0.08)] flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95 ${
-                searchOpen
-                  ? 'bg-[#08463B] border-[#08463B] text-[#FAF1D4]'
-                  : 'bg-[#FCF6E8] hover:bg-[#F5E9CE] border-[#E9D9B9] text-[#0A4137]'
-              }`}
-            >
-              {searchOpen ? (
-                <X className="w-4.5 h-4.5" strokeWidth={2.2} />
-              ) : (
-                <Search className="w-4.5 h-4.5" strokeWidth={2.2} />
-              )}
-            </button>
-          </header>
-        ) : (
-          /* SUB-SCREEN TOP BAR: Dedicated left slot for sticky 3-line Menu + generous gap + Back pill + Search */
-          <header
-            className={`pb-2.5 mb-3 border-b ${
-              activeSection === 'mcqs' ? 'border-[#DED9EA]' : 'border-[#E4D5B7]/80'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-4 min-w-0">
-                {/* Exact reserved slot matching Header's sticky 3-line Menu button on mobile */}
-                {!isDesktopMode && (
-                  <div className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" aria-hidden="true" />
-                )}
-
-                <BackButton
-                  onClick={() => setActiveSection('hub')}
-                  label="Back"
-                  variant={activeSection === 'mcqs' ? 'light' : 'ivory'}
-                  size="md"
-                  className="rounded-full"
-                />
-              </div>
-
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1736,49 +1589,101 @@ export default function CurrentAffairsView({
                     return !prev;
                   });
                 }}
-                aria-label="Search"
-                title="Search"
-                className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full border flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95 ${
-                  activeSection === 'mcqs'
-                    ? searchOpen
-                      ? 'bg-[#4E698A] border-[#4E698A] text-white shadow-xs'
-                      : 'bg-[#FCFBF8] hover:bg-[#F2EFF8] border-[#DFDAE9] text-[#242B3D] shadow-[0_2px_10px_rgba(45,58,84,0.06)]'
-                    : searchOpen
-                      ? 'bg-[#08463B] border-[#08463B] text-[#FAF1D4] shadow-[0_2px_8px_rgba(120,90,35,0.08)]'
-                      : 'bg-[#FCF6E8] hover:bg-[#F5E9CE] border-[#E9D9B9] text-[#0A4137] shadow-[0_2px_8px_rgba(120,90,35,0.08)]'
+                aria-label="Search Current Affairs"
+                title="Search Current Affairs"
+                className={`h-10 w-10 sm:h-11 sm:w-11 rounded-2xl border-2 shadow-xs flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95 ${
+                  searchOpen
+                    ? 'bg-gradient-to-r from-[#6D28D9] to-[#DB2777] border-transparent text-[#FFFDF7]'
+                    : 'bg-[#F5F3FF] hover:bg-[#EDE9FE] border-[#A78BFA] text-[#4C1D95]'
                 }`}
               >
-                {searchOpen ? (
-                  <X className="w-4.5 h-4.5" strokeWidth={2.2} />
-                ) : (
-                  <Search className="w-4.5 h-4.5" strokeWidth={2.2} />
-                )}
+                {searchOpen ? <X className="w-4.5 h-4.5" /> : <Search className="w-4.5 h-4.5" />}
               </button>
             </div>
+          </header>
+        ) : (
+          /* SUB-SCREEN TOP BAR — Compact Hamburger Menu + Clear Back Navigation to Hub */
+          <header className="pb-3 mb-3.5 border-b-2 border-[#C4B5FD]/70">
+            <div className="flex items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCaMenuOpen(true)}
+                  aria-label="Open Current Affairs Menu"
+                  title="Current Affairs Menu"
+                  className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-gradient-to-br from-[#6D28D9] to-[#0891B2] hover:brightness-110 text-[#FFFDF7] shadow-sm flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
 
-            <div className="mt-2.5 flex items-baseline justify-between gap-2 min-w-0">
-              <h1
-                className={`font-['Merriweather',Georgia,serif] font-bold text-[17px] sm:text-[19px] leading-tight truncate ${
-                  activeSection === 'mcqs' ? 'text-[#1E2433]' : 'text-[#073E35]'
-                }`}
-              >
-                {activeSection === 'articles'
-                  ? 'Current Affairs Articles'
-                  : activeSection === 'facts'
-                  ? 'Important Facts'
-                  : activeSection === 'mcqs'
-                  ? 'Monthly Practice MCQs'
-                  : 'Monthly Current Affairs PDFs'}
-              </h1>
-              <p
-                className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
-                  activeSection === 'mcqs' ? 'text-[#5C657A]' : 'text-[#4C6660]'
-                }`}
-              >
+                <BackButton
+                  onClick={() => setActiveSection('hub')}
+                  label="Back"
+                  variant="indigo"
+                  size="md"
+                  ariaLabel="Back to Current Affairs Hub"
+                  className="rounded-2xl border-2 border-[#A78BFA] shadow-xs"
+                />
+
+                <div className="min-w-0 hidden sm:block">
+                  <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#0F766E] block">
+                    Free Current Affairs
+                  </span>
+                  <h1 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[18px] sm:text-[22px] leading-tight truncate">
+                    {activeSection === 'articles'
+                      ? 'Articles & Analysis'
+                      : activeSection === 'mcqs'
+                      ? 'Monthly Practice MCQs'
+                      : 'Monthly Digest PDFs'}
+                  </h1>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="hidden sm:inline-flex px-3 py-1 rounded-full bg-[#DDD6FE] border border-[#A78BFA] text-[11px] font-bold text-[#4C1D95] whitespace-nowrap">
+                  {activeSection === 'articles'
+                    ? `${filteredArticles.length} articles`
+                    : activeSection === 'mcqs'
+                    ? `${filteredMcqPacks.length} ${filteredMcqPacks.length === 1 ? 'pack' : 'packs'}`
+                    : `${Math.max(1, filteredMagazines.length)} ${Math.max(1, filteredMagazines.length) === 1 ? 'edition' : 'editions'}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((prev) => {
+                      if (prev) setSearchQuery('');
+                      return !prev;
+                    });
+                  }}
+                  aria-label="Search"
+                  title="Search"
+                  className={`h-10 w-10 rounded-2xl border-2 flex items-center justify-center transition-all cursor-pointer touch-manipulation shrink-0 active:scale-95 ${
+                    searchOpen
+                      ? 'bg-gradient-to-r from-[#6D28D9] to-[#DB2777] border-transparent text-[#FFFDF7] shadow-xs'
+                      : 'bg-[#F5F3FF] hover:bg-[#EDE9FE] border-[#A78BFA] text-[#4C1D95] shadow-xs'
+                  }`}
+                >
+                  {searchOpen ? <X className="w-4.5 h-4.5" /> : <Search className="w-4.5 h-4.5" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex sm:hidden items-baseline justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#0F766E] block">
+                  Free Current Affairs
+                </span>
+                <h1 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[18px] leading-tight truncate">
+                  {activeSection === 'articles'
+                    ? 'Articles & Analysis'
+                    : activeSection === 'mcqs'
+                    ? 'Monthly Practice MCQs'
+                    : 'Monthly Digest PDFs'}
+                </h1>
+              </div>
+              <p className="text-[11px] font-bold text-[#4C1D95] bg-[#DDD6FE] border border-[#A78BFA] px-2.5 py-0.5 rounded-full shrink-0 whitespace-nowrap">
                 {activeSection === 'articles'
                   ? `${filteredArticles.length} articles`
-                  : activeSection === 'facts'
-                  ? `${filteredFacts.length} facts`
                   : activeSection === 'mcqs'
                   ? `${filteredMcqPacks.length} ${filteredMcqPacks.length === 1 ? 'pack' : 'packs'}`
                   : `${Math.max(1, filteredMagazines.length)} ${Math.max(1, filteredMagazines.length) === 1 ? 'edition' : 'editions'}`}
@@ -1789,38 +1694,34 @@ export default function CurrentAffairsView({
 
         {/* Expandable Live Search Bar */}
         {searchOpen && (
-          <div className="mb-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+          <div className="mb-4 animate-in fade-in slide-in-from-top-1 duration-200">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6B7E77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#6D28D9] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search articles, facts, MCQs, or monthly PDFs..."
+                placeholder="Search articles, practice MCQs, or monthly PDFs..."
                 autoFocus
-                className={`w-full pl-9 pr-9 py-2 rounded-xl border text-xs sm:text-[13px] font-medium shadow-xs focus:outline-none focus:ring-2 ${
-                  activeSection === 'mcqs'
-                    ? 'bg-[#FCFBF8] border-[#D6D4E5] text-[#1E2433] placeholder:text-[#737C91] focus:border-[#526D8E] focus:ring-[#526D8E]/15'
-                    : 'bg-[#FAFDFC] border-[#B8DDD3] text-[#0B3C33] placeholder:text-[#66827B] focus:border-[#0B5A4D] focus:ring-[#0B5A4D]/15'
-                }`}
+                className="w-full pl-10 pr-9 py-2.5 rounded-2xl border-2 border-[#A78BFA] bg-[#F5F3FF] text-xs sm:text-sm font-semibold text-[#1E1B4B] placeholder:text-[#6D28D9]/60 shadow-sm focus:outline-none focus:border-[#7C3AED] focus:ring-4 focus:ring-[#C4B5FD]/50"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7E77] hover:text-[#074036] cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6D28D9] hover:text-[#3B0764] cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* ==================== MAIN HUB VIEW (100% PIN-TO-PIN MATCH) ==================== */}
+        {/* ==================== MAIN HUB VIEW (PREMIUM COLORFUL REDESIGN) ==================== */}
         {activeSection === 'hub' && (
-          <div className="space-y-4 sm:space-y-5">
-            {/* 1. TOP HERO MONTHLY EDITION POSTER BANNER */}
+          <div className="space-y-6">
+            {/* 1. Hero Monthly Edition Card (Luminous Colorful Gradient) */}
             <section
               onClick={() => handleOpenMagazinePdf(featuredMagazine)}
               role="button"
@@ -1831,172 +1732,187 @@ export default function CurrentAffairsView({
                   handleOpenMagazinePdf(featuredMagazine);
                 }
               }}
-              className="relative rounded-[20px] overflow-hidden bg-gradient-to-r from-[#05443C] via-[#0B5E5B] to-[#13547A] border border-[#E2C279]/80 shadow-[0_14px_30px_-10px_rgba(7,68,62,0.45)] cursor-pointer group transition-transform active:scale-[0.995]"
+              className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#FDE68A] via-[#FBCFE8] to-[#BFDBFE] border-2 border-[#C084FC]/70 shadow-[0_14px_38px_-14px_rgba(109,40,217,0.28)] hover:shadow-[0_20px_46px_-14px_rgba(109,40,217,0.34)] cursor-pointer group transition-all"
             >
-              {/* Custom Admin Cover Image (if uploaded) OR Bespoke Editorial Parliament/Newspaper/Globe Illustration */}
-              {featuredMagazine?.coverImageUrl ? (
+              {featuredMagazine?.coverImageUrl && (
                 <>
                   <img
                     src={featuredMagazine.coverImageUrl}
                     alt={heroEditionTitle}
                     referrerPolicy="no-referrer"
-                    className="absolute right-0 top-0 bottom-0 h-full w-[64%] object-cover object-center pointer-events-none select-none"
+                    className="hidden sm:block absolute right-0 top-0 bottom-0 h-full w-[42%] object-cover object-center opacity-85 pointer-events-none select-none"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#07453E] via-[#084D45]/90 to-transparent pointer-events-none" />
+                  <div className="hidden sm:block absolute right-0 top-0 bottom-0 w-[44%] bg-gradient-to-r from-[#FBCFE8] via-[#FBCFE8]/65 to-transparent pointer-events-none" />
                 </>
-              ) : (
-                <HeroPosterArtwork />
               )}
 
-              {/* Subtle Decorative Leaf Silhouette on Top-Left of Banner */}
-              <svg
-                viewBox="0 0 120 120"
-                fill="none"
-                className="absolute left-28 -top-3 w-36 h-36 opacity-[0.08] pointer-events-none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M60 10C30 35 20 75 45 110C75 95 95 55 60 10Z"
-                  fill="#A7F3D0"
-                />
-              </svg>
+              <div className="relative z-10 p-5 sm:p-8 lg:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div className="max-w-xl space-y-3">
+                  <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#6D28D9] to-[#DB2777] text-[#FFFDF7] text-[10.5px] font-bold uppercase tracking-[0.1em] shadow-xs">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{heroEditionBadge} • FREE</span>
+                  </div>
 
-              {/* Poster Left Copy & CTA */}
-              <div className={`relative z-10 px-4 py-4 sm:px-6 sm:py-6 ${isDesktopMode ? 'lg:px-10 lg:py-8 max-w-[68%] sm:max-w-[62%] lg:max-w-[58%]' : 'max-w-[68%] sm:max-w-[62%]'}`}>
-                {/* Golden MONTHLY EDITION Badge */}
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#E4BE62] via-[#F4DA8A] to-[#DCAC49] text-[#1D281D] shadow-sm">
-                  <Crown className="w-3.5 h-3.5 fill-[#1D281D] text-[#1D281D]" />
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.09em]">
-                    {heroEditionBadge}
-                  </span>
+                  <h2 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[26px] sm:text-[36px] lg:text-[40px] leading-[1.15] tracking-tight">
+                    {heroEditionTitle}
+                  </h2>
+
+                  <p className="text-[#3B0764]/85 text-xs sm:text-sm lg:text-[15px] leading-relaxed font-semibold">
+                    {heroEditionSubtitle} — complete articles, monthly practice MCQs, and downloadable PDF digests open free for every learner.
+                  </p>
+
+                  <div className="pt-1 flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#4F46E5] via-[#7C3AED] to-[#DB2777] group-hover:brightness-105 text-[#FFFDF7] text-xs sm:text-sm font-bold shadow-md transition-all">
+                      <span>Read Monthly Digest</span>
+                      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigateToSection('mcqs');
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0F766E] border-2 border-[#2DD4BF] text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Target className="w-4 h-4 text-[#0D9488]" />
+                      <span>Practice MCQs</span>
+                    </button>
+                  </div>
                 </div>
 
-                {/* Big White Serif Month & Year */}
-                <h2 className={`font-['Merriweather',Georgia,serif] font-bold text-white text-[24px] sm:text-[34px] ${isDesktopMode ? 'lg:text-[40px]' : ''} leading-[1.12] tracking-tight mt-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]`}>
-                  {heroEditionTitle}
-                </h2>
-
-                {/* Subtitle */}
-                <p className={`text-[#E6F4F0] text-[12px] sm:text-[14px] ${isDesktopMode ? 'lg:text-[15px] lg:max-w-xl' : 'max-w-[215px] sm:max-w-[290px]'} font-normal leading-[1.35] mt-1.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]`}>
-                  {heroEditionSubtitle}
-                </p>
-
-                {/* Read This Edition -> CTA */}
-                <div className="mt-3.5 sm:mt-4">
-                  <span className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-[#FCF2D4] via-[#F6E4B1] to-[#EED591] group-hover:brightness-105 text-[#142923] text-[12px] sm:text-[13.5px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.22)] transition-all">
-                    <span>Read This Edition</span>
-                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </div>
+                {!featuredMagazine?.coverImageUrl && (
+                  <div className="hidden md:flex shrink-0 items-center justify-center w-44 h-44 rounded-3xl bg-gradient-to-br from-[#E0E7FF] via-[#FCE7F3] to-[#CCFBF1] border-2 border-[#A78BFA]/70 shadow-md p-4">
+                    <div className="text-center space-y-2">
+                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#6D28D9] to-[#0891B2] text-[#FFFDF7] flex items-center justify-center mx-auto shadow-sm">
+                        <FileText className="w-6 h-6" />
+                      </div>
+                      <p className="text-[11px] font-black uppercase tracking-wider text-[#5B21B6]">
+                        Free PDF Digest
+                      </p>
+                      <p className="text-xs font-extrabold text-[#1E1B4B] leading-tight">
+                        {effectiveArticles.length} Articles • {effectiveMcqPacks.length} Packs
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
 
-            {/* 2. FOUR FEATURE CARDS ROW (4-Column Grid) */}
-            <section className="grid grid-cols-4 gap-2 sm:gap-3.5">
-              {/* Card 1: Articles */}
+            {/* 2. Three Feature Section Cards (Vibrant Distinct Colors — Zero White) */}
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+              {/* Articles */}
               <button
                 type="button"
                 onClick={() => navigateToSection('articles')}
-                className="relative flex flex-col items-center justify-between text-center rounded-[16px] sm:rounded-[20px] px-1.5 pt-2.5 pb-7 sm:px-3 sm:pt-4 sm:pb-9 bg-gradient-to-b from-[#DDF9EC] via-[#EAFDF4] to-[#CCF3E3] border border-[#96DABF] shadow-[0_4px_14px_rgba(15,82,66,0.08)] hover:shadow-[0_10px_22px_rgba(15,82,66,0.16)] hover:-translate-y-0.5 transition-all cursor-pointer group"
+                className="text-left rounded-3xl p-5 bg-gradient-to-br from-[#CCFBF1] via-[#D1FAE5] to-[#CFFAFE] border-2 border-[#2DD4BF] shadow-[0_8px_24px_-10px_rgba(13,148,136,0.28)] hover:shadow-[0_14px_32px_-12px_rgba(13,148,136,0.38)] hover:-translate-y-0.5 transition-all cursor-pointer group flex flex-col justify-between gap-4"
               >
-                <div className="flex flex-col items-center">
-                  <ArticlesFeatureIcon />
-                  <span className="font-['Merriweather',Georgia,serif] font-bold text-[#064137] text-[11.5px] sm:text-[15px] leading-[1.18] mt-1.5 sm:mt-2">
-                    Articles
-                  </span>
-                  <span className="text-[9px] sm:text-[11.5px] text-[#285E52] leading-[1.25] mt-1">
-                    All important updates
+                <div className="flex items-start justify-between gap-3">
+                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#0D9488] to-[#0891B2] text-[#FFFDF7] flex items-center justify-center shrink-0 shadow-sm">
+                    <Newspaper className="w-6 h-6" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#99F6E4] border border-[#2DD4BF] text-[#115E59] text-[10.5px] font-black tabular-nums">
+                    {effectiveArticles.length} Articles
                   </span>
                 </div>
-                <span className="absolute right-2 bottom-2 sm:right-2.5 sm:bottom-2.5 h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-gradient-to-br from-[#0F6E5C] to-[#084D40] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
-                </span>
-              </button>
-
-              {/* Card 2: Important Facts */}
-              <button
-                type="button"
-                onClick={() => navigateToSection('facts')}
-                className="relative flex flex-col items-center justify-between text-center rounded-[16px] sm:rounded-[20px] px-1.5 pt-2.5 pb-7 sm:px-3 sm:pt-4 sm:pb-9 bg-gradient-to-b from-[#FEF4D4] via-[#FFF8E4] to-[#FDE6B3] border border-[#E8C56E] shadow-[0_4px_14px_rgba(160,108,24,0.08)] hover:shadow-[0_10px_22px_rgba(160,108,24,0.16)] hover:-translate-y-0.5 transition-all cursor-pointer group"
-              >
-                <div className="flex flex-col items-center">
-                  <FactsFeatureIcon />
-                  <span className="font-['Merriweather',Georgia,serif] font-bold text-[#5C3904] text-[11.5px] sm:text-[15px] leading-[1.18] mt-1.5 sm:mt-2">
-                    Important Facts
-                  </span>
-                  <span className="text-[9px] sm:text-[11.5px] text-[#6E4D16] leading-[1.25] mt-1">
-                    Quick revision points
+                <div>
+                  <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#134E4A] text-base sm:text-lg leading-snug">
+                    Articles &amp; Analysis
+                  </h3>
+                  <p className="text-xs text-[#0F766E] font-semibold leading-relaxed mt-1">
+                    Curated daily news, policy briefs, and exam-oriented editorial summaries.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[#5EEAD4]">
+                  <span className="text-xs font-extrabold text-[#115E59]">Read Articles</span>
+                  <span className="h-7 w-7 rounded-full bg-[#0D9488] group-hover:bg-[#0F766E] text-[#FFFDF7] flex items-center justify-center transition-colors shadow-2xs">
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <span className="absolute right-2 bottom-2 sm:right-2.5 sm:bottom-2.5 h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-gradient-to-br from-[#D98218] to-[#B45E09] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
-                </span>
               </button>
 
-              {/* Card 3: Practice MCQs */}
+              {/* Practice MCQs */}
               <button
                 type="button"
                 onClick={() => navigateToSection('mcqs')}
-                className="relative flex flex-col items-center justify-between text-center rounded-[16px] sm:rounded-[20px] px-1.5 pt-2.5 pb-7 sm:px-3 sm:pt-4 sm:pb-9 bg-gradient-to-b from-[#F4F1FA] via-[#FAF9FD] to-[#EBF2F7] border border-[#D4CFE6] shadow-[0_6px_18px_rgba(45,58,84,0.07)] hover:shadow-[0_12px_24px_rgba(45,58,84,0.13)] hover:-translate-y-0.5 transition-all cursor-pointer group"
+                className="text-left rounded-3xl p-5 bg-gradient-to-br from-[#F3E8FF] via-[#FCE7F3] to-[#EDE9FE] border-2 border-[#C084FC] shadow-[0_8px_24px_-10px_rgba(147,51,234,0.28)] hover:shadow-[0_14px_32px_-12px_rgba(147,51,234,0.38)] hover:-translate-y-0.5 transition-all cursor-pointer group flex flex-col justify-between gap-4"
               >
-                <div className="flex flex-col items-center">
-                  <McqsFeatureIcon />
-                  <span className="font-['Merriweather',Georgia,serif] font-bold text-[#252B42] text-[11.5px] sm:text-[15px] leading-[1.18] mt-1.5 sm:mt-2">
-                    Practice MCQs
-                  </span>
-                  <span className="text-[9px] sm:text-[11.5px] text-[#555F78] leading-[1.25] mt-1">
-                    Test your knowledge
+                <div className="flex items-start justify-between gap-3">
+                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#9333EA] to-[#DB2777] text-[#FFFDF7] flex items-center justify-center shrink-0 shadow-sm">
+                    <Target className="w-6 h-6" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FBCFE8] border border-[#F472B6] text-[#831843] text-[10.5px] font-black tabular-nums">
+                    {effectiveMcqPacks.length} {effectiveMcqPacks.length === 1 ? 'Pack' : 'Packs'}
                   </span>
                 </div>
-                <span className="absolute right-2 bottom-2 sm:right-2.5 sm:bottom-2.5 h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-gradient-to-br from-[#4E698A] to-[#5B6C9B] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
-                </span>
+                <div>
+                  <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#4C1D95] text-base sm:text-lg leading-snug">
+                    Practice MCQs
+                  </h3>
+                  <p className="text-xs text-[#6B21A8] font-semibold leading-relaxed mt-1">
+                    Interactive monthly quizzes with calm colors, instant scoring, and explanations.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[#D8B4FE]">
+                  <span className="text-xs font-extrabold text-[#6B21A8]">Start Practicing</span>
+                  <span className="h-7 w-7 rounded-full bg-[#9333EA] group-hover:bg-[#7E22CE] text-[#FFFDF7] flex items-center justify-center transition-colors shadow-2xs">
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
               </button>
 
-              {/* Card 4: Monthly PDF */}
+              {/* Monthly PDFs */}
               <button
                 type="button"
                 onClick={() => navigateToSection('pdfs')}
-                className="relative flex flex-col items-center justify-between text-center rounded-[16px] sm:rounded-[20px] px-1.5 pt-2.5 pb-7 sm:px-3 sm:pt-4 sm:pb-9 bg-gradient-to-b from-[#FFE6EA] via-[#FFF0F2] to-[#FFD5DC] border border-[#F2AEB9] shadow-[0_4px_14px_rgba(190,48,48,0.08)] hover:shadow-[0_10px_22px_rgba(190,48,48,0.16)] hover:-translate-y-0.5 transition-all cursor-pointer group"
+                className="text-left rounded-3xl p-5 bg-gradient-to-br from-[#DBEAFE] via-[#E0F2FE] to-[#FEF3C7] border-2 border-[#60A5FA] shadow-[0_8px_24px_-10px_rgba(37,99,235,0.28)] hover:shadow-[0_14px_32px_-12px_rgba(37,99,235,0.38)] hover:-translate-y-0.5 transition-all cursor-pointer group flex flex-col justify-between gap-4"
               >
-                <div className="flex flex-col items-center">
-                  <PdfFeatureIcon />
-                  <span className="font-['Merriweather',Georgia,serif] font-bold text-[#6E1722] text-[11.5px] sm:text-[15px] leading-[1.18] mt-1.5 sm:mt-2">
-                    Monthly PDF
-                  </span>
-                  <span className="text-[9px] sm:text-[11.5px] text-[#7D3640] leading-[1.25] mt-1">
-                    Read the complete magazine
+                <div className="flex items-start justify-between gap-3">
+                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#0284C7] to-[#2563EB] text-[#FFFDF7] flex items-center justify-center shrink-0 shadow-sm">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#BFDBFE] border border-[#60A5FA] text-[#1E3A8A] text-[10.5px] font-black tabular-nums">
+                    {Math.max(1, adminMagazines.length)} {Math.max(1, adminMagazines.length) === 1 ? 'Edition' : 'Editions'}
                   </span>
                 </div>
-                <span className="absolute right-2 bottom-2 sm:right-2.5 sm:bottom-2.5 h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-gradient-to-br from-[#DC3B4C] to-[#B02333] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
-                </span>
+                <div>
+                  <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E3A8A] text-base sm:text-lg leading-snug">
+                    Monthly PDFs
+                  </h3>
+                  <p className="text-xs text-[#075985] font-semibold leading-relaxed mt-1">
+                    Full monthly magazines inside our built-in zoomable reader with night mode.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[#93C5FD]">
+                  <span className="text-xs font-extrabold text-[#1E40AF]">Open Archive</span>
+                  <span className="h-7 w-7 rounded-full bg-[#2563EB] group-hover:bg-[#1D4ED8] text-[#FFFDF7] flex items-center justify-center transition-colors shadow-2xs">
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
               </button>
             </section>
 
-            {/* 3. LATEST ARTICLES SECTION */}
-            <section className="pt-1">
-              {/* Section Header Row */}
-              <div className="flex items-center gap-2 sm:gap-3 mb-3">
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <LotusEmblem className="w-6 h-5" />
-                  <h2 className="font-['Merriweather',Georgia,serif] font-bold text-[#074036] text-[19px] sm:text-[23px] tracking-tight">
+            {/* 3. Latest Articles Section */}
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-lg sm:text-2xl tracking-tight">
                     Latest Articles
                   </h2>
+                  <p className="text-xs text-[#4C1D95]/80 font-semibold">
+                    Tap any headline to open the distraction-free article reader
+                  </p>
                 </div>
-                <div className="flex-1 h-[1.2px] bg-gradient-to-r from-[#DEC07D] via-[#E8D29B] to-transparent" />
                 <button
                   type="button"
                   onClick={() => navigateToSection('articles')}
-                  className="shrink-0 inline-flex items-center gap-1 px-3 sm:px-3.5 py-1.5 rounded-full bg-[#EDF4EC] hover:bg-[#DFECE0] border border-[#CFE0CE] text-[#0D443A] text-[11.5px] sm:text-[12.5px] font-bold transition-colors cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-gradient-to-r from-[#0D9488] to-[#0284C7] hover:brightness-105 text-[#FFFDF7] text-xs font-bold shadow-sm transition-all cursor-pointer"
                 >
                   <span>View All</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              {/* Article Cards List */}
-              <div className={isDesktopMode ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3.5' : 'space-y-2.5 sm:space-y-3'}>
+              <div className={isDesktopMode ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
                 {latestHubArticles.map((article) => {
                   const thumbSrc =
                     article.imageUrl ||
@@ -2010,98 +1926,73 @@ export default function CurrentAffairsView({
                     <article
                       key={article.id}
                       onClick={() => openArticleModal(article)}
-                      className={`rounded-[18px] p-2.5 sm:p-3 border shadow-[0_4px_14px_rgba(16,66,58,0.07)] hover:shadow-[0_10px_22px_rgba(7,64,54,0.13)] hover:-translate-y-0.5 transition-all flex items-center gap-3 sm:gap-4 cursor-pointer group ${surface.card}`}
+                      className={`rounded-3xl p-3.5 border-2 shadow-[0_6px_22px_-12px_rgba(67,56,202,0.2)] hover:shadow-[0_14px_30px_-14px_rgba(67,56,202,0.28)] hover:-translate-y-0.5 transition-all flex ${
+                        isDesktopMode ? 'flex-col' : 'flex-row items-center'
+                      } gap-3.5 cursor-pointer group ${surface.card}`}
                     >
-                      {/* Thumbnail */}
-                      <div className="w-[100px] h-[66px] sm:w-[132px] sm:h-[82px] rounded-[12px] overflow-hidden shrink-0 bg-[#D7EDE6] border border-white/60 relative">
+                      <div
+                        className={`${
+                          isDesktopMode
+                            ? 'w-full h-36 sm:h-40 rounded-2xl'
+                            : 'w-[96px] h-[68px] sm:w-[120px] sm:h-[80px] rounded-2xl shrink-0'
+                        } overflow-hidden bg-[#DDD6FE] relative`}
+                      >
                         <img
                           src={thumbSrc}
                           alt={article.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       </div>
 
-                      {/* Headline + Meta */}
-                      <div className="flex-1 min-w-0 py-0.5">
-                        <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-[13px] sm:text-[15.5px] leading-[1.3] line-clamp-2 group-hover:text-[#0E5C4E] transition-colors">
-                          {article.title}
-                        </h3>
-                        <div className="mt-2 flex items-center gap-2 flex-wrap">
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] sm:text-[11px] font-semibold tabular-nums ${surface.dateBadge}`}>
-                            <Calendar className="w-3 h-3" />
-                            {formatEditorialDate(article.publishedDate)}
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11.5px] font-semibold ${getCategoryBadgeStyle(
-                              article.category
-                            )}`}
-                          >
-                            {article.category || 'National'}
-                          </span>
-                          {article.sourceUrl && (
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span
-                              title="Includes External Source Article"
-                              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#0B5A4D]"
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeStyle(
+                                article.category
+                              )}`}
                             >
-                              <Link2 className="w-3 h-3" />
+                              {article.category || 'National'}
                             </span>
-                          )}
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${surface.dateBadge}`}
+                            >
+                              <Calendar className="w-3 h-3" />
+                              {formatEditorialDate(article.publishedDate)}
+                            </span>
+                          </div>
+                          <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[13.5px] sm:text-[15px] leading-snug line-clamp-2 group-hover:text-[#5B21B6] transition-colors">
+                            {article.title}
+                          </h3>
                         </div>
+
+                        {isDesktopMode && (
+                          <div className="flex items-center justify-between pt-2 border-t border-[#1E1B4B]/10">
+                            <span className="text-[11px] font-bold text-[#3B0764]/75 truncate">
+                              {article.sourceName || 'Editorial Desk'}
+                            </span>
+                            <span className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${surface.arrow}`}>
+                              <ChevronRight className="w-4 h-4" />
+                            </span>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Right Category Chevron Circle */}
-                      <div className={`h-7 w-7 sm:h-8 sm:w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${surface.arrow}`}>
-                        <ChevronRight className="w-4 h-4" strokeWidth={2.5} />
-                      </div>
+                      {!isDesktopMode && (
+                        <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${surface.arrow}`}>
+                          <ChevronRight className="w-4 h-4" />
+                        </div>
+                      )}
                     </article>
                   );
                 })}
 
                 {latestHubArticles.length === 0 && (
-                  <div className="col-span-full bg-gradient-to-br from-[#EAF8F2] to-[#FDF4DE] rounded-[18px] p-6 text-center border border-[#BEE0D3] text-sm text-[#355A52]">
+                  <div className="col-span-full bg-gradient-to-br from-[#EDE9FE] to-[#DBEAFE] rounded-3xl p-8 text-center border-2 border-[#C4B5FD] text-sm font-semibold text-[#4C1D95]">
                     No articles match “{searchQuery}”.
                   </div>
                 )}
-              </div>
-            </section>
-
-            {/* 4. BOTTOM QUICK STUDY BANNER CARD */}
-            <section className="pt-1">
-              <div
-                onClick={() => navigateToSection('facts')}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigateToSection('facts');
-                  }
-                }}
-                className="relative rounded-[20px] px-3.5 py-3 sm:px-5 sm:py-4 bg-gradient-to-r from-[#D9F3E7] via-[#EEF7E2] to-[#FCEEC8] border border-[#AAD7C1] shadow-[0_6px_18px_rgba(18,62,48,0.09)] hover:shadow-[0_10px_24px_rgba(18,62,48,0.15)] transition-all flex items-center justify-between gap-2.5 sm:gap-4 cursor-pointer group overflow-hidden"
-              >
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                  {/* Dark Emerald Circular Book Icon */}
-                  <div className="h-11 w-11 sm:h-13 sm:w-13 rounded-full bg-gradient-to-br from-[#074F42] to-[#0D6E5C] text-[#FBF2DA] flex items-center justify-center shrink-0 shadow-sm">
-                    <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2} />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-[17px] sm:text-[21px] leading-tight">
-                      Quick Study
-                    </h3>
-                    <p className="text-[10.5px] sm:text-[12.5px] text-[#225449] font-medium mt-0.5 truncate">
-                      Key points <span className="mx-1 text-[#B98934]">•</span> Important facts{' '}
-                      <span className="mx-1 text-[#B98934]">•</span> Exam oriented
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                  <QuickStudyBooksIllustration />
-                  <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-[#FBF4DE] group-hover:bg-[#094D40] text-[#094D40] group-hover:text-white border border-[#DEC993] shadow-xs flex items-center justify-center transition-colors">
-                    <ArrowRight className="w-4 h-4" strokeWidth={2.4} />
-                  </div>
-                </div>
               </div>
             </section>
           </div>
@@ -2109,19 +2000,18 @@ export default function CurrentAffairsView({
 
         {/* ==================== ARTICLES SUB-VIEW ==================== */}
         {activeSection === 'articles' && (
-          <div className="space-y-2.5 animate-in fade-in duration-200">
-            {/* Compact Category Filter Bar + Saved Only Toggle */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar flex-1">
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-[#EDE9FE] via-[#E0F2FE] to-[#CCFBF1] border-2 border-[#A78BFA]/60 rounded-2xl p-2.5">
+              <div className={`flex items-center gap-1.5 flex-1 min-w-0 ${isDesktopMode ? 'flex-wrap' : 'overflow-x-auto pb-0.5 no-scrollbar'}`}>
                 {articleCategories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setArticleCategoryFilter(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border-2 shrink-0 ${
                       articleCategoryFilter === cat
-                        ? 'bg-[#08463B] text-[#FAF1D4] border-[#08463B]'
-                        : 'bg-white text-[#235047] border-[#E4D9C2] hover:bg-[#F6EFE0]'
+                        ? 'bg-gradient-to-r from-[#0D9488] to-[#0284C7] text-[#FFFDF7] border-transparent shadow-xs'
+                        : 'bg-[#F3E8FF] text-[#4C1D95] border-[#C4B5FD] hover:bg-[#DDD6FE]'
                     }`}
                   >
                     {cat}
@@ -2132,19 +2022,18 @@ export default function CurrentAffairsView({
               <button
                 type="button"
                 onClick={() => setArticleBookmarkedOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                   articleBookmarkedOnly
-                    ? 'bg-[#08463B] text-[#FAF1D4] border-[#08463B]'
-                    : 'bg-white text-[#08463B] border-[#DDD2BC] hover:bg-[#F5EEDB]'
+                    ? 'bg-gradient-to-r from-[#DB2777] to-[#9333EA] text-[#FFFDF7] border-transparent'
+                    : 'bg-[#FCE7F3] text-[#9D174D] border-[#F9A8D4] hover:bg-[#FBCFE8]'
                 }`}
               >
-                <Bookmark className="w-3 h-3" />
+                <Bookmark className="w-3.5 h-3.5" />
                 Saved
               </button>
             </div>
 
-            {/* Article cards */}
-            <div className={isDesktopMode ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-2'}>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">
               {filteredArticles.map((article) => {
                 const saved = isBookmarked(bookmarks, 'current_affairs', article.id);
                 const thumbSrc =
@@ -2159,60 +2048,58 @@ export default function CurrentAffairsView({
                   <article
                     key={article.id}
                     onClick={() => openArticleModal(article)}
-                    className={`rounded-2xl ${isDesktopMode ? 'p-3.5' : 'p-2.5'} border shadow-[0_3px_12px_rgba(24,42,34,0.06)] hover:shadow-[0_8px_20px_rgba(7,64,54,0.12)] transition-all flex items-center gap-3 cursor-pointer group ${surface.card}`}
+                    className={`rounded-3xl p-3.5 border-2 shadow-[0_6px_22px_-12px_rgba(67,56,202,0.2)] hover:shadow-[0_14px_30px_-14px_rgba(67,56,202,0.28)] hover:-translate-y-0.5 transition-all flex ${
+                      isDesktopMode ? 'flex-col' : 'flex-row items-center'
+                    } gap-3.5 cursor-pointer group ${surface.card}`}
                   >
-                    <div className={`${isDesktopMode ? 'w-[104px] h-[74px] sm:w-[120px] sm:h-[84px]' : 'w-[82px] h-[58px] sm:w-[108px] sm:h-[72px]'} rounded-xl overflow-hidden shrink-0 bg-[#D7EDE6] border border-white/60`}>
+                    <div
+                      className={`${
+                        isDesktopMode
+                          ? 'w-full h-36 sm:h-40 rounded-2xl'
+                          : 'w-[88px] h-[64px] sm:w-[116px] sm:h-[78px] rounded-2xl shrink-0'
+                      } overflow-hidden bg-[#DDD6FE] relative`}
+                    >
                       <img
                         src={thumbSrc}
                         alt={article.title}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-[12.5px] sm:text-[14px] leading-snug line-clamp-2 group-hover:text-[#0E5C4E]">
-                        {article.title}
-                      </h3>
-                      {article.summary && (
-                        <p className="text-[11px] sm:text-[11.5px] text-[#3E5852] leading-snug line-clamp-2 mt-0.5">
-                          {article.summary}
-                        </p>
-                      )}
-                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[10.5px] text-[#5B6E68]">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeStyle(article.category)}`}>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeStyle(article.category)}`}>
                           {article.category || 'National'}
                         </span>
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${surface.dateBadge}`}>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold tabular-nums ${surface.dateBadge}`}>
                           <Calendar className="w-3 h-3" />
                           {formatEditorialDate(article.publishedDate)}
                         </span>
-                        {article.sourceUrl && (
-                          <span className="inline-flex items-center gap-0.5 font-semibold text-[#0C5A4C]">
-                            <Link2 className="w-3 h-3" />
-                            {article.sourceName || 'Source'}
-                          </span>
-                        )}
                       </div>
+                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[13.5px] sm:text-[14.5px] leading-snug line-clamp-2 group-hover:text-[#5B21B6] transition-colors">
+                        {article.title}
+                      </h3>
+                      {article.summary && (
+                        <p className="text-[11.5px] text-[#3B0764]/80 font-medium leading-relaxed line-clamp-2">
+                          {article.summary}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex flex-col items-center gap-1.5 shrink-0">
+                    <div className={`flex ${isDesktopMode ? 'items-center justify-between pt-2 border-t border-[#1E1B4B]/10 w-full' : 'flex-col items-center gap-1.5 shrink-0'}`}>
                       <button
                         type="button"
                         onClick={(e) => handleToggleBookmarkItem(article, e)}
                         aria-label={saved ? 'Remove bookmark' : 'Bookmark article'}
-                        className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                           saved
-                            ? 'bg-[#08463B] text-[#F5D67B]'
-                            : 'bg-white/75 text-[#5B6E68] hover:bg-white'
+                            ? 'bg-gradient-to-r from-[#0D9488] to-[#0891B2] text-[#FFFDF7]'
+                            : 'bg-[#DDD6FE] text-[#4C1D95] hover:bg-[#C4B5FD]'
                         }`}
                       >
-                        {saved ? (
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <Bookmark className="w-3.5 h-3.5" />
-                        )}
+                        {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
                       </button>
-                      <div className={`h-6.5 w-6.5 rounded-full flex items-center justify-center transition-colors ${surface.arrow}`}>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                      <div className={`h-7.5 w-7.5 rounded-full flex items-center justify-center transition-colors ${surface.arrow}`}>
+                        <ChevronRight className="w-4 h-4" />
                       </div>
                     </div>
                   </article>
@@ -2220,105 +2107,12 @@ export default function CurrentAffairsView({
               })}
 
               {filteredArticles.length === 0 && (
-                <div className="col-span-full bg-gradient-to-br from-[#EAF8F2] to-[#FDF4DE] rounded-2xl p-6 text-center border border-[#BEE0D3]">
-                  <Newspaper className="w-7 h-7 text-[#6A9E8D] mx-auto mb-1.5" />
-                  <p className="font-bold text-[#073E35] text-xs sm:text-sm">No matching articles found</p>
-                  <p className="text-[11px] text-[#5B6E68] mt-0.5">
-                    Try clearing your filters or check back for newly published articles.
+                <div className="col-span-full bg-gradient-to-br from-[#EDE9FE] to-[#DBEAFE] rounded-3xl p-10 text-center border-2 border-[#C4B5FD]">
+                  <Newspaper className="w-8 h-8 text-[#7C3AED] mx-auto mb-2" />
+                  <p className="font-bold text-[#1E1B4B] text-sm">No matching articles found</p>
+                  <p className="text-xs text-[#4C1D95]/80 mt-1 font-medium">
+                    Try clearing your filters or check back for newly published stories.
                   </p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ==================== IMPORTANT FACTS / QUICK STUDY SUB-VIEW ==================== */}
-        {activeSection === 'facts' && (
-          <div className="space-y-2.5 animate-in fade-in duration-200">
-            {/* Category filter chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-              {factCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setFactCategoryFilter(cat)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
-                    factCategoryFilter === cat
-                      ? 'bg-gradient-to-r from-[#C67D15] to-[#D97706] text-white border-[#B9781A] shadow-xs'
-                      : 'bg-[#FFF8E6] text-[#534427] border-[#E7DABF] hover:bg-[#FCEEC8]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Facts List */}
-            <div className={isDesktopMode ? 'grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start' : 'space-y-2'}>
-              {filteredFacts.map((fact) => (
-                <div
-                  key={fact.id}
-                  className="bg-gradient-to-br from-[#FFF9E6] via-[#FDF4DC] to-[#FFECC7] rounded-2xl p-3 sm:p-3.5 border border-[#E7C986] shadow-[0_3px_12px_rgba(145,98,24,0.08)] space-y-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] text-[#667872] mb-1">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeStyle(fact.category)}`}>
-                        {fact.category || 'General'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FBEAC0] text-[#7A4B08] font-semibold tabular-nums">
-                        <Calendar className="w-3 h-3" />
-                        {formatEditorialDate(fact.publishedDate)}
-                      </span>
-                      {fact.examFocus && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#E8F6EE] text-[#0E5B45] border border-[#BDE2CE] font-bold">
-                          {fact.examFocus}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-[13.5px] sm:text-[14.5px] leading-snug">
-                      {fact.title}
-                    </h3>
-                  </div>
-
-                  {/* Bullet points */}
-                  <ul className="space-y-1.5">
-                    {(fact.points || []).map((point, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-start gap-2 text-[12px] sm:text-[13px] text-[#233A35] leading-snug"
-                      >
-                        <span className="mt-0.5 h-4.5 w-4.5 rounded-full bg-gradient-to-br from-[#F5C76B] to-[#D99021] text-white text-[9.5px] font-extrabold flex items-center justify-center shrink-0 tabular-nums shadow-2xs">
-                          {idx + 1}
-                        </span>
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  {/* Optional External Link CTA */}
-                  {fact.sourceUrl && (
-                    <div className="pt-2 border-t border-[#E8D29B] flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[10.5px] text-[#5B6E68] font-medium inline-flex items-center gap-1">
-                        <Globe className="w-3 h-3 text-[#0D5B4D]" />
-                        {fact.sourceName || 'External Reference'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openFactModal(fact)}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#08463B] hover:bg-[#0B5D4F] text-[#FAF1D4] text-[11px] font-bold transition-colors cursor-pointer"
-                      >
-                        <Eye className="w-3 h-3" />
-                        Read Source
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {filteredFacts.length === 0 && (
-                <div className="col-span-full bg-gradient-to-br from-[#FFF9E6] to-[#FFECC7] rounded-2xl p-6 text-center border border-[#E7C986]">
-                  <Lightbulb className="w-7 h-7 text-[#D59B38] mx-auto mb-1.5" />
-                  <p className="font-bold text-[#073E35] text-xs sm:text-sm">No matching facts found</p>
                 </div>
               )}
             </div>
@@ -2327,83 +2121,114 @@ export default function CurrentAffairsView({
 
         {/* ==================== PRACTICE MCQS (MONTHLY JSON) SUB-VIEW ==================== */}
         {activeSection === 'mcqs' && (
-          <div className="space-y-3.5 animate-in fade-in duration-200">
-            {/* Month Filter Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-              {mcqMonths.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMcqMonthFilter(m)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
-                    mcqMonthFilter === m
-                      ? 'bg-gradient-to-r from-[#4E698A] to-[#5B6C9B] text-white border-[#496281] shadow-xs'
-                      : 'bg-[#FCFBF8] text-[#3B4256] border-[#DFDAE9] hover:bg-[#F2EFF8]'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-[#F3E8FF] via-[#FCE7F3] to-[#E0F2FE] border-2 border-[#C084FC]/70 rounded-2xl p-2.5 shadow-xs">
+              <div className={`flex items-center gap-1.5 min-w-0 flex-1 ${isDesktopMode ? 'flex-wrap' : 'overflow-x-auto pb-0.5 no-scrollbar'}`}>
+                {mcqMonths.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMcqMonthFilter(m)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border-2 shrink-0 ${
+                      mcqMonthFilter === m
+                        ? 'bg-gradient-to-r from-[#9333EA] to-[#DB2777] text-[#FFFDF7] border-transparent shadow-xs'
+                        : 'bg-[#FDE68A]/70 text-[#78350F] border-[#FBBF24] hover:bg-[#FDE68A]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <McqFontControls variant="light" showLabel={false} />
+                {onOpenPracticeAppearance && (
+                  <button
+                    type="button"
+                    onClick={onOpenPracticeAppearance}
+                    className="h-8 px-3 rounded-xl border-2 border-[#A78BFA] bg-[#DDD6FE] hover:bg-[#C4B5FD] text-[#4C1D95] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                    title="Practice Appearance & Themes"
+                  >
+                    <Palette className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Appearance</span>
+                  </button>
+                )}
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="h-8 w-8 rounded-xl border-2 border-[#67E8F9] bg-[#CFFAFE] hover:bg-[#A5F3FC] text-[#155E75] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                    title="Display & Typography Settings"
+                    aria-label="Display & Typography Settings"
+                  >
+                    <Type className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* MCQ Pack Cards */}
-            <div className={isDesktopMode ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-2.5'}>
-              {filteredMcqPacks.map((pack) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+              {filteredMcqPacks.map((pack, idx) => {
                 const savedScore = mcqScores[pack.id];
                 const pct = savedScore
                   ? Math.round((savedScore.score / Math.max(1, savedScore.total)) * 100)
                   : null;
+                const surf = MCQ_PACK_SURFACES[idx % MCQ_PACK_SURFACES.length];
                 return (
                   <div
                     key={pack.id}
-                    className="bg-gradient-to-br from-[#FFFDF9] via-[#F6F4FB] to-[#EFF6F7] rounded-2xl p-4 border border-[#DED9EA] shadow-[0_8px_24px_-10px_rgba(45,58,84,0.09)] hover:shadow-[0_14px_30px_-10px_rgba(45,58,84,0.14)] hover:-translate-y-0.5 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className={`rounded-3xl p-5 border-2 shadow-[0_8px_24px_-12px_rgba(109,40,217,0.22)] hover:shadow-[0_14px_32px_-12px_rgba(109,40,217,0.3)] hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4 ${surf.card} ${
+                      isDesktopMode ? 'h-full' : 'sm:flex-row sm:items-center'
+                    }`}
                   >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] text-[#5C657A] tabular-nums">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-[#E7F2F1] text-[#265B56] border border-[#CBE0DD] font-bold">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] tabular-nums">
+                        <span className={`px-2.5 py-0.5 rounded-full border font-bold ${surf.monthBadge}`}>
                           {pack.month} {pack.year}
                         </span>
-                        <span className="font-semibold text-[#4D566B]">
+                        <span className="font-bold text-[#3B0764]/80">
                           {pack.questions.length} MCQs
                         </span>
                         {pack.category && (
-                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getCalmMcqCategoryBadge(pack.category)}`}>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getCalmMcqCategoryBadge(pack.category)}`}>
                             {pack.category}
                           </span>
                         )}
                         {pct !== null && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F6EFE2] text-[#735B3A] border border-[#E5D7BE] font-bold">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#A7F3D0] text-[#065F46] border border-[#34D399] font-bold">
                             <Award className="w-3 h-3" />
                             {savedScore.score}/{savedScore.total} ({pct}%)
                           </span>
                         )}
                       </div>
-                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E2433] text-[14px] sm:text-[15px] leading-snug">
+                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-[15px] sm:text-base leading-snug">
                         {pack.title}
                       </h3>
                       {pack.description && (
-                        <p className="text-[11.5px] sm:text-[12px] text-[#576178] leading-snug line-clamp-2">
+                        <p className="text-xs text-[#3B0764]/80 font-medium leading-relaxed line-clamp-2">
                           {pack.description}
                         </p>
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openMcqPack(pack)}
-                      className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#4E698A] to-[#5B6C9B] hover:brightness-105 text-white text-[11.5px] sm:text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
-                    >
-                      <Play className="w-3 h-3 fill-white" />
-                      {savedScore ? 'Practice Again' : 'Start Practice'}
-                    </button>
+                    <div className={`flex ${isDesktopMode ? 'justify-end pt-3 border-t border-[#1E1B4B]/10' : 'shrink-0'}`}>
+                      <button
+                        type="button"
+                        onClick={() => openMcqPack(pack)}
+                        className={`shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-[#FFFDF7] text-xs font-bold shadow-sm hover:brightness-105 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${surf.button}`}
+                      >
+                        <Play className="w-3.5 h-3.5 fill-[#FFFDF7]" />
+                        {savedScore ? 'Practice Again' : 'Start Practice'}
+                      </button>
+                    </div>
                   </div>
                 );
               })}
 
               {filteredMcqPacks.length === 0 && (
-                <div className="col-span-full bg-gradient-to-br from-[#FAF8F4] to-[#F2EFF9] rounded-2xl p-6 text-center border border-[#DED9EA]">
-                  <Target className="w-7 h-7 text-[#6A7B9C] mx-auto mb-1.5" />
-                  <p className="font-bold text-[#1E2433] text-xs sm:text-sm">No matching MCQ sets found</p>
+                <div className="col-span-full bg-gradient-to-br from-[#F3E8FF] to-[#FCE7F3] rounded-3xl p-10 text-center border-2 border-[#C084FC]">
+                  <Target className="w-8 h-8 text-[#9333EA] mx-auto mb-2" />
+                  <p className="font-bold text-[#4C1D95] text-sm">No matching MCQ sets found</p>
                 </div>
               )}
             </div>
@@ -2412,18 +2237,18 @@ export default function CurrentAffairsView({
 
         {/* ==================== MONTHLY PDF MAGAZINES SUB-VIEW ==================== */}
         {activeSection === 'pdfs' && (
-          <div className="space-y-2.5 animate-in fade-in duration-200">
+          <div className="space-y-4 animate-in fade-in duration-200">
             {pdfYears.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              <div className={`flex items-center gap-1.5 ${isDesktopMode ? 'flex-wrap' : 'overflow-x-auto pb-0.5 no-scrollbar'}`}>
                 {pdfYears.map((yr) => (
                   <button
                     key={yr}
                     type="button"
                     onClick={() => setPdfYearFilter(yr)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border-2 shrink-0 ${
                       pdfYearFilter === yr
-                        ? 'bg-gradient-to-r from-[#DC3B4C] to-[#B02333] text-white border-[#C94444] shadow-xs'
-                        : 'bg-[#FFF0F2] text-[#6D2A2A] border-[#F2C4C9] hover:bg-[#FFE0E4]'
+                        ? 'bg-gradient-to-r from-[#0284C7] to-[#6366F1] text-[#FFFDF7] border-transparent shadow-xs'
+                        : 'bg-[#DBEAFE] text-[#1E3A8A] border-[#93C5FD] hover:bg-[#BFDBFE]'
                     }`}
                   >
                     {yr}
@@ -2432,8 +2257,11 @@ export default function CurrentAffairsView({
               </div>
             )}
 
-            <div className={isDesktopMode ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5' : 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'}>
-              {filteredMagazines.map((mag) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+              {filteredMagazines.map((mag, idx) => {
+                const coverGrad = PDF_COVER_GRADIENTS[idx % PDF_COVER_GRADIENTS.length];
+                const footerSurf = PDF_FOOTER_SURFACES[idx % PDF_FOOTER_SURFACES.length];
+                return (
                 <div
                   key={mag.id}
                   onClick={() => handleOpenMagazinePdf(mag)}
@@ -2445,24 +2273,23 @@ export default function CurrentAffairsView({
                       handleOpenMagazinePdf(mag);
                     }
                   }}
-                  className="bg-gradient-to-b from-[#FFF3F5] to-[#FFE7EB] rounded-2xl overflow-hidden border border-[#EFC2C9] shadow-[0_3px_12px_rgba(160,48,48,0.08)] hover:shadow-[0_10px_22px_rgba(7,64,54,0.13)] transition-all cursor-pointer group flex flex-col"
+                  className="rounded-3xl overflow-hidden border-2 border-[#7DD3FC] shadow-[0_8px_24px_-12px_rgba(2,132,199,0.28)] hover:shadow-[0_14px_32px_-12px_rgba(79,70,229,0.34)] hover:border-[#6366F1] hover:-translate-y-0.5 transition-all cursor-pointer group flex flex-col"
                 >
-                  {/* Compact Magazine Mini Poster Header */}
-                  <div className="relative h-24 sm:h-26 bg-gradient-to-br from-[#05443C] via-[#0B5D59] to-[#13547A] p-3 flex flex-col justify-between overflow-hidden">
+                  <div className={`relative h-28 ${coverGrad} p-4 flex flex-col justify-between overflow-hidden`}>
                     {mag.coverImageUrl && (
                       <>
                         <img
                           src={mag.coverImageUrl}
                           alt={mag.title}
                           referrerPolicy="no-referrer"
-                          className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-300"
+                          className="absolute inset-0 w-full h-full object-cover opacity-40 group-hover:scale-105 transition-transform duration-500"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#05352F]/95 via-[#07463F]/60 to-transparent" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#312E81]/80 via-[#4F46E5]/35 to-transparent" />
                       </>
                     )}
                     <div className="relative z-10 flex items-center justify-between gap-2 text-[10px]">
-                      <span className="font-bold text-[#F3D88B] uppercase tracking-wider">
-                        {mag.editionBadge || 'Monthly Edition'}
+                      <span className="font-bold text-[#FEF08A] uppercase tracking-wider">
+                        {mag.editionBadge || 'Free Edition'}
                       </span>
                       {mag.isFeaturedPoster && (
                         <span className="inline-flex items-center gap-1 text-[#FDE68A] font-semibold">
@@ -2471,40 +2298,39 @@ export default function CurrentAffairsView({
                       )}
                     </div>
                     <div className="relative z-10">
-                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-white text-[14.5px] sm:text-[15.5px] leading-tight drop-shadow-xs truncate">
+                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#FFFDF7] text-base leading-tight truncate">
                         {mag.title || `${mag.month} ${mag.year}`}
                       </h3>
-                      <p className="text-[10.5px] text-[#D7F0E8] truncate mt-0.5">
+                      <p className="text-[11px] text-[#E0F2FE] truncate mt-0.5">
                         {mag.subtitle || `${mag.month} ${mag.year} Edition`}
                       </p>
                     </div>
                   </div>
 
-                  {/* Compact Card Footer */}
-                  <div className="px-3 py-2 flex items-center justify-between gap-2 bg-gradient-to-r from-[#FFF4F6] to-[#FFEBEF]">
-                    <div className="text-[10.5px] text-[#5B6E68] font-medium flex items-center gap-1.5 tabular-nums">
-                      <Calendar className="w-3 h-3 text-[#C94444] shrink-0" />
+                  <div className={`px-4 py-3 flex items-center justify-between gap-2 ${footerSurf}`}>
+                    <div className="text-[11px] text-[#1E3A8A] font-bold flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
                       <span>
                         {mag.month} {mag.year}
                       </span>
                       {mag.fileSizeBytes ? (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-bold text-[#B92E2E]">
+                          <span className="font-extrabold text-[#4C1D95]">
                             {formatBytes(mag.fileSizeBytes)}
                           </span>
                         </>
                       ) : null}
                     </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#DC3B4C] to-[#B02333] group-hover:brightness-105 text-white text-[11px] font-bold transition-colors whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#4F46E5] text-[#FFFDF7] text-[11px] font-bold transition-all whitespace-nowrap shadow-2xs">
                       Read PDF
                       <ArrowRight className="w-3 h-3" />
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
 
-              {/* Instant Ready Edition Fallback when Admin has not uploaded a PDF yet */}
               {adminMagazines.length === 0 && (
                 <div
                   onClick={() => handleOpenMagazinePdf(null)}
@@ -2516,35 +2342,35 @@ export default function CurrentAffairsView({
                       handleOpenMagazinePdf(null);
                     }
                   }}
-                  className="col-span-full bg-gradient-to-r from-[#FFF3F5] via-[#FFF9F2] to-[#FFE9ED] rounded-2xl overflow-hidden border border-[#EFC2C9] shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row"
+                  className="col-span-full bg-gradient-to-r from-[#DBEAFE] via-[#EDE9FE] to-[#CCFBF1] rounded-3xl overflow-hidden border-2 border-[#7DD3FC] shadow-[0_8px_28px_-12px_rgba(37,99,235,0.28)] hover:shadow-[0_14px_34px_-12px_rgba(79,70,229,0.34)] transition-all cursor-pointer group flex flex-col sm:flex-row"
                 >
-                  <div className="sm:w-44 bg-gradient-to-br from-[#05443C] via-[#0B5D59] to-[#13547A] p-3 flex flex-col justify-between text-white shrink-0">
-                    <span className="inline-flex items-center gap-1 text-[#F3D88B] text-[10px] font-bold uppercase tracking-wider">
-                      <Crown className="w-3 h-3" /> Monthly Edition
+                  <div className="sm:w-56 bg-gradient-to-br from-[#0284C7] via-[#6366F1] to-[#C026D3] p-5 flex flex-col justify-between text-[#FFFDF7] shrink-0">
+                    <span className="inline-flex items-center gap-1.5 text-[#FEF08A] text-[10px] font-bold uppercase tracking-wider">
+                      <Sparkles className="w-3.5 h-3.5" /> Free Monthly Edition
                     </span>
-                    <div className="mt-2">
-                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[15px] sm:text-base leading-tight">
+                    <div className="mt-4">
+                      <h3 className="font-['Merriweather',Georgia,serif] font-bold text-lg leading-tight">
                         November 2026
                       </h3>
-                      <p className="text-[10.5px] text-[#D7F0E8] mt-0.5">
-                        Monthly Magazine PDF
+                      <p className="text-[11px] text-[#E0F2FE] mt-0.5">
+                        Monthly Digest PDF
                       </p>
                     </div>
                   </div>
-                  <div className="flex-1 p-3 flex flex-col justify-between gap-2">
+                  <div className="flex-1 p-5 flex flex-col justify-between gap-4">
                     <div>
-                      <h4 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-[13.5px] sm:text-[14.5px] leading-snug">
+                      <h4 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-base leading-snug">
                         November 2026 Current Affairs Digest
                       </h4>
-                      <p className="text-[11px] sm:text-[11.5px] text-[#546761] mt-0.5 leading-snug">
-                        Opens directly in the in-app PDF reader with zoom, page jump, rotation, and night mode.
+                      <p className="text-xs text-[#3B0764]/80 mt-1.5 leading-relaxed font-medium">
+                        Opens directly in our clean in-app PDF reader with zoom, page jump, rotation, and night mode — free for everyone.
                       </p>
                     </div>
                     <div className="flex justify-end">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#DC3B4C] to-[#B02333] group-hover:brightness-105 text-white text-[11px] font-bold transition-colors whitespace-nowrap">
-                        <FileText className="w-3 h-3" />
+                      <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] via-[#7C3AED] to-[#DB2777] text-[#FFFDF7] text-xs font-bold shadow-sm transition-all whitespace-nowrap">
+                        <FileText className="w-3.5 h-3.5" />
                         Open PDF Reader
-                        <ArrowRight className="w-3 h-3" />
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   </div>
@@ -2556,222 +2382,304 @@ export default function CurrentAffairsView({
         </div>
       </div>
 
-      {/* ==================== IN-APP ARTICLE & EXTERNAL LINK READER MODAL ==================== */}
-      {selectedArticle &&
+      {/* ==================== CURRENT AFFAIRS-ONLY SLIDE-OVER NAVIGATION DRAWER ==================== */}
+      {isCaMenuOpen &&
         createPortal(
-          <div
-            className={`fixed inset-y-0 right-0 bg-[#06241F]/65 backdrop-blur-xs flex items-center justify-center ${
-              isDesktopMode ? 'left-0 lg:left-64 xl:left-[264px] z-[42] p-0 sm:p-4 lg:p-5' : 'left-0 z-[95] p-0 sm:p-4'
-            }`}
-          >
+          <div className="fixed inset-0 z-[120] flex">
             <div
-              className={`bg-gradient-to-br from-[#FAF6EA] via-[#F4FAF6] to-[#EFF5FE] w-full h-full flex flex-col overflow-hidden border border-[#BFE2D8] shadow-2xl ${
-                isDesktopMode
-                  ? 'max-w-full sm:h-[94vh] sm:rounded-3xl'
-                  : 'sm:h-auto sm:max-h-[92vh] sm:max-w-4xl lg:max-w-5xl sm:rounded-3xl'
-              }`}
+              className="absolute inset-0 bg-[#1E1B4B]/40 backdrop-blur-[2px]"
+              onClick={() => setIsCaMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Current Affairs Navigation"
+              className="relative z-10 w-[280px] sm:w-[300px] max-w-[85vw] h-[100dvh] bg-gradient-to-b from-[#EDE4FF] via-[#DCEEFF] to-[#D6F5EB] border-r-2 border-[#A78BFA] shadow-2xl flex flex-col justify-between p-4 sm:p-5 overflow-y-auto animate-in slide-in-from-left duration-200"
             >
-              {/* Reader Sticky Top Bar */}
-              <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 bg-gradient-to-r from-[#05443C] via-[#0B5D59] to-[#13547A] text-white shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <BackButton
-                    onClick={() => setSelectedArticle(null)}
-                    label="Back"
-                    variant="glass"
-                    size="sm"
-                    className="rounded-full"
-                  />
-                  {isDesktopMode && (
-                    <span className="text-xs font-bold text-emerald-100 truncate hidden sm:inline">
-                      {selectedArticle.category || 'National'} · {selectedArticle.title}
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#C4B5FD]">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#5B21B6] block">
+                      Free Access
                     </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <McqFontControls variant="compact" />
+                    <h2 className="font-['Merriweather',Georgia,serif] font-bold text-[#1E1B4B] text-base leading-tight truncate">
+                      Current Affairs Menu
+                    </h2>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => handleToggleBookmarkItem(selectedArticle)}
-                    className={`p-2 rounded-full transition-colors cursor-pointer ${
-                      isBookmarked(bookmarks, 'current_affairs', selectedArticle.id)
-                        ? 'bg-[#F0CF7A] text-[#073E35]'
-                        : 'bg-white/15 hover:bg-white/25 text-white'
-                    }`}
-                    title="Bookmark article"
+                    onClick={() => setIsCaMenuOpen(false)}
+                    aria-label="Close Current Affairs Menu"
+                    className="h-9 w-9 rounded-xl bg-[#DDD6FE] hover:bg-[#C4B5FD] text-[#4C1D95] border border-[#A78BFA] flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    {isBookmarked(bookmarks, 'current_affairs', selectedArticle.id) ? (
-                      <BookmarkCheck className="w-4 h-4" />
-                    ) : (
-                      <Bookmark className="w-4 h-4" />
-                    )}
+                    <X className="w-4.5 h-4.5" />
                   </button>
+                </div>
+
+                <nav aria-label="Current Affairs Sections" className="space-y-2.5">
+                  {caNavItems.map((nav) => {
+                    const isActive = activeSection === nav.id && !selectedArticle;
+                    return (
+                      <button
+                        key={nav.id}
+                        type="button"
+                        onClick={() => navigateToSection(nav.id)}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 text-sm font-extrabold transition-all cursor-pointer active:scale-[0.98] ${
+                          isActive ? nav.activeClass : nav.inactiveClass
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5 min-w-0">
+                          {nav.icon}
+                          <span className="truncate">{nav.label}</span>
+                        </span>
+                        {nav.count !== undefined && (
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-black tabular-nums shrink-0 ${
+                              isActive ? 'bg-[#FFFDF7]/25 text-[#FFFDF7]' : nav.badgeInactive
+                            }`}
+                          >
+                            {nav.count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="pt-4 border-t-2 border-[#C4B5FD]/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCaMenuOpen(false);
+                    setSelectedArticle(null);
+                    onBackToHome();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] hover:brightness-110 text-[#FFFDF7] text-xs font-extrabold shadow-sm cursor-pointer transition-all"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Exam Dashboard</span>
+                </button>
+              </div>
+            </aside>
+          </div>,
+          document.body
+        )}
+
+      {/* ==================== FULL-SCREEN DISTRACTION-FREE ARTICLE READER ==================== */}
+      {selectedArticle &&
+        createPortal(
+          <div className="fixed inset-0 z-[105] w-full h-[100dvh] bg-gradient-to-br from-[#EDE4FF] via-[#DCEEFF] to-[#D6F5EB] flex flex-col overflow-hidden">
+            {/* Full-Screen Reader Sticky Top Bar */}
+            <header className="flex items-center justify-between gap-2.5 px-3.5 sm:px-6 lg:px-10 py-3 bg-gradient-to-r from-[#4F46E5] via-[#7C3AED] to-[#0891B2] text-[#FFFDF7] shrink-0 shadow-md">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCaMenuOpen(true)}
+                  aria-label="Open Current Affairs Menu"
+                  title="Current Affairs Menu"
+                  className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#FFFDF7]/20 hover:bg-[#FFFDF7]/30 border border-[#FFFDF7]/35 text-[#FFFDF7] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                >
+                  <Menu className="w-4.5 h-4.5" />
+                </button>
+
+                <BackButton
+                  onClick={() => setSelectedArticle(null)}
+                  label="Back"
+                  variant="glass"
+                  size="sm"
+                  ariaLabel="Back to Articles List"
+                  className="rounded-full"
+                />
+
+                <div className="min-w-0 hidden sm:flex items-center gap-2 text-xs font-bold text-[#FEF08A]">
+                  <span className="uppercase tracking-wider shrink-0">
+                    {selectedArticle.category || 'National'}
+                  </span>
+                  <span aria-hidden="true" className="text-[#FFFDF7]/60">
+                    ·
+                  </span>
+                  <span className="text-[#FFFDF7] truncate">{selectedArticle.title}</span>
                 </div>
               </div>
 
-              {/* 2-Column Wide Reader in Desktop Mode (Left Article Side Nav + Wide Reading Canvas) */}
-              <div className={`flex-1 flex min-h-0 overflow-hidden ${isDesktopMode ? 'flex-row' : 'flex-col'}`}>
-                {isDesktopMode && (
-                  <aside className="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 border-r border-[#E5D8BC] bg-gradient-to-b from-[#FAF3E1] to-[#F5EFE2] overflow-y-auto p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between px-1 pb-2 border-b border-[#E5D8BC]">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-[#074036]">
-                        Articles Navigation ({filteredArticles.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedArticle(null);
-                          setActiveSection('articles');
-                        }}
-                        className="text-[10px] font-extrabold text-[#0B5A4D] hover:underline cursor-pointer"
-                      >
-                        Grid View
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      {filteredArticles.map((art, aIdx) => {
-                        const isSelected = art.id === selectedArticle.id;
-                        return (
-                          <button
-                            key={art.id}
-                            type="button"
-                            onClick={() => setSelectedArticle(art)}
-                            className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1 ${
-                              isSelected
-                                ? 'bg-gradient-to-r from-[#07463F] to-[#0D6256] text-white border-transparent shadow-sm'
-                                : 'bg-white/90 hover:bg-white border-[#E5D8BC] text-[#073E35]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold">
-                              <span className={isSelected ? 'text-[#F3D88B]' : 'text-[#116343]'}>
-                                #{aIdx + 1} · {art.category || 'National'}
-                              </span>
-                              <span className={`tabular-nums ${isSelected ? 'text-white/80' : 'text-[#5B6E68]'}`}>
-                                {formatEditorialDate(art.publishedDate)}
-                              </span>
-                            </div>
-                            <p className="text-xs font-extrabold leading-snug line-clamp-2">
-                              {art.title}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </aside>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {currentArticleIndex >= 0 && (
+                  <span className="hidden md:inline-flex px-2.5 py-1 rounded-full bg-[#FFFDF7]/15 border border-[#FFFDF7]/30 text-[11px] font-bold text-[#FFFDF7] tabular-nums">
+                    {currentArticleIndex + 1} / {filteredArticles.length}
+                  </span>
                 )}
+                <McqFontControls variant="compact" />
+                <button
+                  type="button"
+                  onClick={() => handleToggleBookmarkItem(selectedArticle)}
+                  className={`h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                    isBookmarked(bookmarks, 'current_affairs', selectedArticle.id)
+                      ? 'bg-[#FDE047] text-[#4C1D95]'
+                      : 'bg-[#FFFDF7]/20 hover:bg-[#FFFDF7]/30 text-[#FFFDF7]'
+                  }`}
+                  title="Bookmark article"
+                  aria-label="Bookmark article"
+                >
+                  {isBookmarked(bookmarks, 'current_affairs', selectedArticle.id) ? (
+                    <BookmarkCheck className="w-4 h-4" />
+                  ) : (
+                    <Bookmark className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </header>
 
-              {/* Scrollable Article Content */}
-              <div className={`flex-1 overflow-y-auto ${isDesktopMode ? 'p-5 sm:p-7 lg:p-8' : 'p-3.5 sm:p-5'} space-y-4`}>
-                {/* Cover Image */}
+            {/* Full-Screen Spacious Scrollable Article Content (No Left Sidebar) */}
+            <div className="flex-1 w-full overflow-y-auto">
+              <article className="w-full px-4 sm:px-8 md:px-12 lg:px-16 xl:px-24 py-6 sm:py-9 space-y-6">
+                {/* Full-Width Cover Image */}
                 {(selectedArticle.imageUrl || externalPreview.image) && (
-                  <div className={`rounded-2xl overflow-hidden ${isDesktopMode ? 'max-h-72' : 'max-h-52'} bg-[#E9F0EC] border border-[#E6DBC4]`}>
+                  <div className="w-full rounded-3xl overflow-hidden max-h-[42vh] sm:max-h-[48vh] bg-[#DDD6FE] border-2 border-[#C4B5FD] shadow-md">
                     <img
                       src={selectedArticle.imageUrl || externalPreview.image}
                       alt={selectedArticle.title}
                       referrerPolicy="no-referrer"
-                      className={`w-full h-full ${isDesktopMode ? 'max-h-72' : 'max-h-52'} object-cover`}
+                      className="w-full h-full max-h-[42vh] sm:max-h-[48vh] object-cover"
                     />
                   </div>
                 )}
 
                 {/* Meta & Headline */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[#5B6E68]">
-                    <span className="font-bold text-[#116343]">
+                <div className="space-y-3.5">
+                  <div className="flex items-center gap-2 flex-wrap text-xs text-[#4C1D95]">
+                    <span
+                      className={`px-3 py-1 rounded-full font-bold ${getCategoryBadgeStyle(
+                        selectedArticle.category
+                      )}`}
+                    >
                       {selectedArticle.category || 'National'}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-medium tabular-nums">
-                      <Calendar className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1.5 font-bold tabular-nums text-[#0F766E]">
+                      <Calendar className="w-3.5 h-3.5" />
                       {formatEditorialDate(selectedArticle.publishedDate)}
                     </span>
                     {selectedArticle.sourceName && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#0B5A4D]">
+                        <span className="font-bold text-[#6D28D9]">
                           {selectedArticle.sourceName}
                         </span>
                       </>
                     )}
                   </div>
 
-                  <h2 className="font-['Merriweather',Georgia,serif] font-black text-[#073E35] text-base sm:text-xl leading-snug">
-                    {selectedArticle.title}
-                  </h2>
+                  {(() => {
+                    const artPair = getBilingualArticlePair(selectedArticle, activeApp);
+                    return (
+                      <div className="space-y-5">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                          <span className="text-xs font-semibold text-slate-600">
+                            Side-by-Side Bilingual Reading
+                          </span>
+                          <BilingualPairLabel
+                            pair={{
+                              primary: artPair.primaryLang,
+                              secondary: artPair.secondaryLang,
+                              label: `${artPair.primaryLang.name} + ${artPair.secondaryLang.nativeName}`,
+                            }}
+                          />
+                        </div>
 
-                  {selectedArticle.summary && (
-                    <p
-                      className="text-xs sm:text-[13.5px] text-[#36524C] font-medium leading-relaxed bg-[#F4EFE2] border border-[#E6DAC0] px-3.5 py-2.5 rounded-xl"
-                      style={scaledTextStyle}
-                    >
-                      {selectedArticle.summary}
-                    </p>
-                  )}
+                        {/* Aligned Bilingual Titles */}
+                        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                            <div className="p-4 sm:p-5 bg-white">
+                              <div className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                                {artPair.primaryLang.name}
+                              </div>
+                              {artPair.english.title ? (
+                                <h2 className="font-['Merriweather',Georgia,serif] font-black text-[#1E1B4B] text-xl sm:text-2xl lg:text-[26px] leading-[1.3] tracking-tight">
+                                  {artPair.english.title}
+                                </h2>
+                              ) : (
+                                <BilingualMissingNotice language={artPair.primaryLang} itemLabel="title" compact />
+                              )}
+                            </div>
+                            <div className="p-4 sm:p-5 bg-[#F7F9FC]">
+                              <div className="text-[11px] font-semibold text-indigo-800 mb-1.5">
+                                {artPair.secondaryLang.nativeName} · {artPair.secondaryLang.name}
+                              </div>
+                              {artPair.secondary.title ? (
+                                <h2 className="font-black text-[#1E1B4B] text-xl sm:text-2xl lg:text-[26px] leading-[1.48] tracking-tight">
+                                  {artPair.secondary.title}
+                                </h2>
+                              ) : (
+                                <BilingualMissingNotice language={artPair.secondaryLang} itemLabel="title" compact />
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Aligned Bilingual Exam Relevance */}
+                        {(artPair.english.examRelevance || artPair.secondary.examRelevance) && (
+                          <div className="rounded-2xl border border-teal-200 bg-white overflow-hidden">
+                            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-teal-100">
+                              <div className="p-4 bg-teal-50/40 text-sm text-teal-950 leading-relaxed">
+                                <span className="font-bold text-xs text-teal-800 block mb-1">
+                                  Exam Relevance · {artPair.primaryLang.name}
+                                </span>
+                                {artPair.english.examRelevance || (
+                                  <BilingualMissingNotice language={artPair.primaryLang} itemLabel="exam relevance" compact />
+                                )}
+                              </div>
+                              <div className="p-4 bg-teal-50/70 text-sm text-teal-950 leading-[1.78]">
+                                <span className="font-bold text-xs text-teal-900 block mb-1">
+                                  {artPair.secondaryLang.nativeName}
+                                </span>
+                                {artPair.secondary.examRelevance || (
+                                  <BilingualMissingNotice language={artPair.secondaryLang} itemLabel="exam relevance" compact />
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Aligned Bilingual Summary, Key Facts & Article Content */}
+                        <BilingualTheoryContent
+                          englishSummary={artPair.english.summary}
+                          secondarySummary={artPair.secondary.summary}
+                          englishTakeaways={artPair.english.keyFacts}
+                          secondaryTakeaways={artPair.secondary.keyFacts}
+                          englishContent={artPair.english.content}
+                          secondaryContent={artPair.secondary.content}
+                          primaryLang={artPair.primaryLang}
+                          secondaryLang={artPair.secondaryLang}
+                          englishAvailable={artPair.english.isAvailable}
+                          secondaryAvailable={artPair.secondary.isAvailable}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                {/* Exam Relevance Box */}
-                {selectedArticle.examRelevance && (
-                  <div className="rounded-xl bg-[#ECF7F1] border border-[#C5E5D5] p-3 flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#0D6250] shrink-0 mt-0.5" />
-                    <div className="text-[11.5px] sm:text-[12.5px] text-[#144B3E] leading-snug">
-                      <span className="font-extrabold uppercase tracking-wide text-[10px] block mb-0.5">
-                        Exam Relevance
-                      </span>
-                      {selectedArticle.examRelevance}
-                    </div>
-                  </div>
-                )}
-
-                {/* Key Revision Facts */}
-                {selectedArticle.keyFacts && selectedArticle.keyFacts.length > 0 && (
-                  <div className="rounded-xl bg-[#FFFBF0] border border-[#EEDBB3] p-3 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#9A5E14]">
-                      <Lightbulb className="w-3.5 h-3.5" />
-                      Key Revision Points
-                    </div>
-                    <ul className="space-y-1">
-                      {selectedArticle.keyFacts.map((kf, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-2 text-[12px] sm:text-[13px] text-[#2C3E38] leading-snug"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#C68522] shrink-0 mt-0.5" />
-                          <span>{kf}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Main Article Body */}
-                {selectedArticle.content && (
-                  <div
-                    className="space-y-2.5 text-[#1D3530] leading-relaxed text-[13px] sm:text-[14.5px] whitespace-pre-line"
-                    style={scaledTextStyle}
-                  >
-                    <MathText text={selectedArticle.content} />
-                  </div>
-                )}
-
-                {/* External Linked Article Section (opens directly inside the app!) */}
+                {/* External Linked Article Section */}
                 {selectedArticle.sourceUrl && (
-                  <div className="rounded-2xl border border-[#D4E2DC] bg-white overflow-hidden shadow-xs">
-                    <div className="px-4 py-3 bg-[#EFF6F3] border-b border-[#D9E7E1] flex items-center justify-between gap-2 flex-wrap">
+                  <div className="rounded-3xl border-2 border-[#7DD3FC] bg-[#E0F2FE] overflow-hidden shadow-xs">
+                    <div className="px-5 py-3.5 bg-gradient-to-r from-[#BAE6FD] to-[#DDD6FE] border-b border-[#7DD3FC] flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Globe className="w-4 h-4 text-[#0A5A4B] shrink-0" />
-                        <span className="text-xs font-extrabold text-[#073E35] truncate">
+                        <Globe className="w-4 h-4 text-[#0369A1] shrink-0" />
+                        <span className="text-xs sm:text-sm font-extrabold text-[#1E3A8A] truncate">
                           Linked External Article{' '}
                           {externalPreview.siteName ? `(${externalPreview.siteName})` : ''}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <button
                           type="button"
                           onClick={() => setExternalViewMode('reader')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-colors ${
                             externalViewMode === 'reader'
-                              ? 'bg-[#08463B] text-white'
-                              : 'bg-white text-[#235047] border border-[#D4E2DC]'
+                              ? 'bg-gradient-to-r from-[#0284C7] to-[#4F46E5] text-[#FFFDF7]'
+                              : 'bg-[#EDE9FE] text-[#4C1D95] border border-[#A78BFA]'
                           }`}
                         >
                           Clean Reader
@@ -2779,10 +2687,10 @@ export default function CurrentAffairsView({
                         <button
                           type="button"
                           onClick={() => setExternalViewMode('iframe')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-colors ${
                             externalViewMode === 'iframe'
-                              ? 'bg-[#08463B] text-white'
-                              : 'bg-white text-[#235047] border border-[#D4E2DC]'
+                              ? 'bg-gradient-to-r from-[#0284C7] to-[#4F46E5] text-[#FFFDF7]'
+                              : 'bg-[#EDE9FE] text-[#4C1D95] border border-[#A78BFA]'
                           }`}
                         >
                           Live Web View
@@ -2791,7 +2699,7 @@ export default function CurrentAffairsView({
                           href={selectedArticle.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#D4E2DC] text-[11px] font-bold text-[#0A5A4B] hover:bg-[#E7F2ED]"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#CCFBF1] border border-[#2DD4BF] text-[11px] font-bold text-[#0F766E] hover:bg-[#99F6E4]"
                         >
                           Source
                           <ExternalLink className="w-3 h-3" />
@@ -2800,21 +2708,21 @@ export default function CurrentAffairsView({
                     </div>
 
                     {externalViewMode === 'reader' ? (
-                      <div className="p-4 space-y-3">
+                      <div className="p-5 sm:p-7 space-y-4">
                         {externalPreview.loading && (
-                          <div className="flex items-center gap-2 text-xs text-[#4C6660] py-4 justify-center">
-                            <Loader2 className="w-4 h-4 animate-spin text-[#0B5A4D]" />
+                          <div className="flex items-center gap-2 text-xs sm:text-sm text-[#0369A1] font-semibold py-6 justify-center">
+                            <Loader2 className="w-4 h-4 animate-spin text-[#4F46E5]" />
                             Loading article content inside app...
                           </div>
                         )}
                         {!externalPreview.loading && externalPreview.error && (
-                          <div className="text-xs text-[#6B5035] bg-[#FFF8EB] p-3.5 rounded-xl border border-[#F0DCBA] space-y-2">
+                          <div className="text-xs sm:text-sm text-[#78350F] bg-[#FEF3C7] p-4 rounded-2xl border-2 border-[#FCD34D] space-y-2.5">
                             <p>{externalPreview.error}</p>
                             <div className="flex items-center gap-2 flex-wrap">
                               <button
                                 type="button"
                                 onClick={() => setExternalViewMode('iframe')}
-                                className="px-3 py-1.5 rounded-lg bg-[#08463B] text-white font-bold cursor-pointer"
+                                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#4F46E5] text-[#FFFDF7] font-bold cursor-pointer"
                               >
                                 Try Live Web View
                               </button>
@@ -2822,58 +2730,57 @@ export default function CurrentAffairsView({
                                 href={selectedArticle.sourceUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D4C09B] font-bold text-[#073E35]"
+                                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl border-2 border-[#F59E0B] font-bold text-[#78350F]"
                               >
                                 Open Original Site <ExternalLink className="w-3 h-3" />
                               </a>
                             </div>
                           </div>
                         )}
-                        {!externalPreview.loading && !externalPreview.error && (
-                          <div className="space-y-3">
-                            {externalPreview.title &&
-                              externalPreview.title !== selectedArticle.title && (
-                                <h4 className="font-['Merriweather',Georgia,serif] font-bold text-base text-[#073E35]">
-                                  {externalPreview.title}
-                                </h4>
-                              )}
-                            {externalPreview.paragraphs && externalPreview.paragraphs.length > 0 ? (
-                              externalPreview.paragraphs.map((para, i) => (
-                                <p
-                                  key={i}
-                                  className="text-xs sm:text-sm text-[#243B35] leading-relaxed"
-                                  style={scaledTextStyle}
-                                >
-                                  {para}
-                                </p>
-                              ))
-                            ) : externalPreview.description ? (
-                              <p className="text-xs sm:text-sm text-[#243B35] leading-relaxed">
-                                {externalPreview.description}
-                              </p>
-                            ) : (
-                              <p className="text-xs text-[#546761]">
-                                Switch to <strong>Live Web View</strong> or open the original link above to read the full external page.
-                              </p>
-                            )}
-                          </div>
-                        )}
+                        {!externalPreview.loading && !externalPreview.error && (() => {
+                          const extArtPair = getBilingualArticlePair(selectedArticle, activeApp);
+                          const engParas =
+                            externalPreview.paragraphs && externalPreview.paragraphs.length > 0
+                              ? externalPreview.paragraphs
+                              : externalPreview.description
+                                ? [externalPreview.description]
+                                : [];
+                          const secParas = splitAlignedParagraphs(extArtPair.secondary.content);
+
+                          return engParas.length > 0 || secParas.length > 0 ? (
+                            <BilingualExternalArticleReader
+                              englishTitle={externalPreview.title || extArtPair.english.title}
+                              secondaryTitle={extArtPair.secondary.title}
+                              englishParagraphs={engParas}
+                              secondaryParagraphs={secParas}
+                              primaryLang={extArtPair.primaryLang}
+                              secondaryLang={extArtPair.secondaryLang}
+                              sourceUrl={selectedArticle.sourceUrl}
+                              textStyle={scaledTextStyle}
+                            />
+                          ) : (
+                            <p className="text-xs sm:text-sm text-[#0369A1]">
+                              Switch to <strong>Live Web View</strong> or open the original link
+                              above to read the full external page.
+                            </p>
+                          );
+                        })()}
                       </div>
                     ) : (
-                      <div className="relative h-[55vh] bg-white">
+                      <div className="relative h-[68vh] bg-[#E0F2FE]">
                         <iframe
                           src={selectedArticle.sourceUrl}
                           title={selectedArticle.title}
                           className="w-full h-full border-0"
                           sandbox="allow-scripts allow-same-origin allow-popups"
                         />
-                        <div className="px-3 py-2 bg-[#F8F6F0] border-t border-[#E6DFCE] text-[11px] text-[#5B6E68] flex items-center justify-between gap-2">
+                        <div className="px-4 py-2.5 bg-[#EDE9FE] border-t border-[#C4B5FD] text-xs text-[#4C1D95] flex items-center justify-between gap-2">
                           <span>Some news publishers block embedded frames.</span>
                           <a
                             href={selectedArticle.sourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="font-bold text-[#08463B] underline inline-flex items-center gap-1"
+                            className="font-bold text-[#0284C7] underline inline-flex items-center gap-1"
                           >
                             Open directly <ExternalLink className="w-3 h-3" />
                           </a>
@@ -2882,133 +2789,57 @@ export default function CurrentAffairsView({
                     )}
                   </div>
                 )}
-              </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
 
-      {/* ==================== IN-APP EXTERNAL FACT SOURCE READER MODAL ==================== */}
-      {selectedFactLink &&
-        createPortal(
-          <div
-            className={`fixed inset-y-0 right-0 bg-[#06241F]/65 backdrop-blur-xs flex items-center justify-center ${
-              isDesktopMode ? 'left-0 lg:left-64 xl:left-[264px] z-[42] p-0 sm:p-4 lg:p-5' : 'left-0 z-[95] p-0 sm:p-4'
-            }`}
-          >
-            <div
-              className={`bg-[#FDFBF5] w-full h-full flex flex-col overflow-hidden border border-[#E5D8BC] shadow-2xl ${
-                isDesktopMode
-                  ? 'max-w-full sm:h-[92vh] sm:rounded-3xl'
-                  : 'sm:h-auto sm:max-h-[90vh] sm:max-w-4xl lg:max-w-5xl sm:rounded-3xl'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 px-4 py-3 bg-[#074036] text-white shrink-0">
-                <BackButton
-                  onClick={() => setSelectedFactLink(null)}
-                  label="Back to Facts"
-                  variant="glass"
-                  size="sm"
-                  className="rounded-full"
-                />
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setExternalViewMode('reader')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      externalViewMode === 'reader'
-                        ? 'bg-[#F0CF7A] text-[#073E35]'
-                        : 'bg-white/15 text-white'
-                    }`}
+                {/* Previous / Next Article Bottom Navigation */}
+                {(prevArticle || nextArticle) && (
+                  <nav
+                    aria-label="Adjacent articles"
+                    className="pt-4 border-t-2 border-[#C4B5FD]/70 grid grid-cols-1 sm:grid-cols-2 gap-3"
                   >
-                    Clean Reader
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExternalViewMode('iframe')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      externalViewMode === 'iframe'
-                        ? 'bg-[#F0CF7A] text-[#073E35]'
-                        : 'bg-white/15 text-white'
-                    }`}
-                  >
-                    Web View
-                  </button>
-                  {selectedFactLink.sourceUrl && (
-                    <a
-                      href={selectedFactLink.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
-                    >
-                      Source <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                </div>
-              </div>
+                    {prevArticle ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedArticle(prevArticle)}
+                        className="text-left p-4 rounded-2xl bg-gradient-to-br from-[#EDE9FE] to-[#DBEAFE] hover:brightness-[0.98] border-2 border-[#A78BFA] flex items-center gap-3 cursor-pointer transition-all"
+                      >
+                        <span className="h-9 w-9 rounded-full bg-[#6D28D9] text-[#FFFDF7] flex items-center justify-center shrink-0">
+                          <ArrowLeft className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#5B21B6] block">
+                            Previous Article
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-[#1E1B4B] line-clamp-1">
+                            {prevArticle.title}
+                          </span>
+                        </div>
+                      </button>
+                    ) : (
+                      <div className="hidden sm:block" />
+                    )}
 
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                <h3 className="font-['Merriweather',Georgia,serif] font-bold text-[#073E35] text-lg sm:text-xl">
-                  {selectedFactLink.title}
-                </h3>
-
-                {externalViewMode === 'reader' ? (
-                  <div className="space-y-3">
-                    {externalPreview.loading && (
-                      <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#4C6660]">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#0B5A4D]" />
-                        Loading linked article inside app...
-                      </div>
+                    {nextArticle && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedArticle(nextArticle)}
+                        className="text-right p-4 rounded-2xl bg-gradient-to-br from-[#CCFBF1] to-[#E0F2FE] hover:brightness-[0.98] border-2 border-[#2DD4BF] flex items-center justify-end gap-3 cursor-pointer transition-all"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#0F766E] block">
+                            Next Article
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-[#1E1B4B] line-clamp-1">
+                            {nextArticle.title}
+                          </span>
+                        </div>
+                        <span className="h-9 w-9 rounded-full bg-[#0D9488] text-[#FFFDF7] flex items-center justify-center shrink-0">
+                          <ArrowRight className="w-4 h-4" />
+                        </span>
+                      </button>
                     )}
-                    {!externalPreview.loading && externalPreview.error && (
-                      <div className="p-4 rounded-xl bg-[#FFF8EB] border border-[#EEDBB3] text-xs text-[#6B5035] space-y-2">
-                        <p>{externalPreview.error}</p>
-                        {selectedFactLink.sourceUrl && (
-                          <a
-                            href={selectedFactLink.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-bold text-[#08463B] underline"
-                          >
-                            Open External Link <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-                    )}
-                    {!externalPreview.loading && !externalPreview.error && (
-                      <div className="space-y-3">
-                        {externalPreview.paragraphs && externalPreview.paragraphs.length > 0 ? (
-                          externalPreview.paragraphs.map((p, i) => (
-                            <p
-                              key={i}
-                              className="text-sm text-[#243B35] leading-relaxed"
-                            >
-                              {p}
-                            </p>
-                          ))
-                        ) : (
-                          <p className="text-sm text-[#4C6660]">
-                            {externalPreview.description ||
-                              'Switch to Web View to browse this linked resource directly.'}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  selectedFactLink.sourceUrl && (
-                    <div className="h-[65vh] rounded-xl overflow-hidden border border-[#E5D8BC] bg-white">
-                      <iframe
-                        src={selectedFactLink.sourceUrl}
-                        title={selectedFactLink.title}
-                        className="w-full h-full border-0"
-                        sandbox="allow-scripts allow-same-origin allow-popups"
-                      />
-                    </div>
-                  )
+                  </nav>
                 )}
-              </div>
+              </article>
             </div>
           </div>,
           document.body
@@ -3033,6 +2864,7 @@ export default function CurrentAffairsView({
           selectedLanguage={selectedLanguage}
           onLanguageChange={onLanguageChange}
           onOpenPracticeAppearance={onOpenPracticeAppearance}
+          onOpenSettings={onOpenSettings}
           onClose={() => setActiveMcqPack(null)}
           onComplete={(packId, score, total) => {
             setMcqScores((prev) => ({ ...prev, [packId]: { score, total } }));

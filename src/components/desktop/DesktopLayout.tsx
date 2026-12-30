@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import DesktopSidebar from './DesktopSidebar';
 import DesktopHeader from './DesktopHeader';
 import DesktopAppsMarketplace from './DesktopAppsMarketplace';
@@ -12,6 +12,12 @@ import PerformanceBoard from '../PerformanceBoard';
 import LeaderboardView from '../LeaderboardView';
 import ProfileView from '../ProfileView';
 import { recordRecentAppAccess } from '../../lib/subscriptionAccess';
+import {
+  classifyMockTestCategory,
+  getEnabledMockTestCategories,
+  isPublishedMockTest,
+  resolveAppMockTestAvailability,
+} from '../../lib/mockTestAvailability';
 import {
   AppConfig,
   AppState,
@@ -143,34 +149,98 @@ export default function DesktopLayout({
                     ? 'bg-gradient-to-br from-[#FCECC7] via-[#EFE3FF] to-[#D9EEFF]'
                     : 'bg-gradient-to-br from-[#FFE6DD] via-[#F6EAFF] to-[#E3F0FF]';
 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
+  const toggleSidebar = useCallback(() => setIsSidebarOpen((prev) => !prev), []);
+
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSidebarOpen]);
+
   const handleDesktopSelectApp = (appId: string) => {
     recordRecentAppAccess(appId);
     setActiveAppId(appId);
+    setIsSidebarOpen(false);
   };
+
+  const mockAvailability = resolveAppMockTestAvailability(
+    state.mockTestAvailabilityConfig,
+    activeApp?.id
+  );
+  const enabledMockCategories = new Set(
+    getEnabledMockTestCategories(state.mockTestAvailabilityConfig, activeApp?.id)
+  );
+  const availableMockTestsCount =
+    mockAvailability.enabled && enabledMockCategories.size > 0
+      ? (mockTests || []).filter((t) => {
+          if (!isPublishedMockTest(t)) return false;
+          if (t.appId && t.appId !== activeApp?.id && t.appId !== 'all') return false;
+          return enabledMockCategories.has(classifyMockTestCategory(t));
+        }).length
+      : 0;
 
   return (
     <div className="min-h-screen w-full flex bg-gradient-to-br from-[#FFEAD6] via-[#FAF2FF] to-[#E8F8FF] font-sans text-slate-900 antialiased overflow-x-hidden selection:bg-orange-200 selection:text-orange-950">
-      {/* 1. DESKTOP SIDEBAR */}
+      {/* 1. SIDE NAVIGATION DRAWER (Hidden by default, opens on hamburger click) */}
       <DesktopSidebar
+        isOpen={isSidebarOpen}
+        onClose={closeSidebar}
         activeApp={activeApp}
-        appsCount={state.apps?.length || 271}
+        appsCount={state.apps?.length || 264}
+        availableMockTestsCount={availableMockTestsCount}
+        mockTestsEnabled={mockAvailability.enabled && enabledMockCategories.size > 0}
         currentView={currentView}
         activeOverlay={activeOverlay}
-        onSelectView={onSelectView}
-        onOpenSettings={onOpenSettings}
-        onOpenPracticeAppearance={onOpenPracticeAppearance}
-        onOpenSupport={onOpenSupport}
-        onOpenAbout={onOpenAbout}
-        onOpenAdmin={onOpenAdmin}
-        onOpenSubscriptions={onOpenSubscriptions}
-        onOpenGenerator={onOpenGenerator}
+        onSelectView={(view) => {
+          closeSidebar();
+          onSelectView(view);
+        }}
+        onOpenSettings={() => {
+          closeSidebar();
+          onOpenSettings();
+        }}
+        onOpenPracticeAppearance={() => {
+          closeSidebar();
+          onOpenPracticeAppearance();
+        }}
+        onOpenSupport={() => {
+          closeSidebar();
+          onOpenSupport();
+        }}
+        onOpenAbout={() => {
+          closeSidebar();
+          onOpenAbout();
+        }}
+        onOpenAdmin={() => {
+          closeSidebar();
+          onOpenAdmin();
+        }}
+        onOpenSubscriptions={() => {
+          closeSidebar();
+          onOpenSubscriptions();
+        }}
+        onOpenGenerator={() => {
+          closeSidebar();
+          onOpenGenerator();
+        }}
         isAdminLoggedIn={isAdminLoggedIn}
-        onLogout={onLogout}
+        onLogout={() => {
+          closeSidebar();
+          onLogout();
+        }}
         isLoggedIn={isLoggedIn}
       />
 
-      {/* 2. MAIN DESKTOP WORKSPACE */}
-      <div className={`flex-1 flex flex-col min-w-0 h-screen overflow-y-auto ${screenCanvasClass} transition-colors duration-300`}>
+      {/* 2. MAIN WORKSPACE (Full width when side navigation is closed) */}
+      <div className={`flex-1 flex flex-col w-full min-w-0 h-screen overflow-y-auto ${screenCanvasClass} transition-colors duration-300`}>
         {/* TOP BAR */}
         <DesktopHeader
           apps={state.apps}
@@ -181,6 +251,8 @@ export default function DesktopLayout({
           currentView={currentView}
           onSelectView={onSelectView}
           onBack={onBack}
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={toggleSidebar}
           selectedLanguage={selectedLanguage}
           onLanguageChange={onLanguageChange}
           onOpenPracticeAppearance={onOpenPracticeAppearance}
@@ -197,7 +269,7 @@ export default function DesktopLayout({
         <main
           className={`flex-1 w-full max-w-full overflow-x-hidden ${
             currentView === 'current-affairs' && !activePracticeSession
-              ? 'px-3 sm:px-4 lg:px-5 py-3'
+              ? 'p-0'
               : 'px-3 sm:px-5 lg:px-6 py-4'
           }`}
         >
@@ -234,7 +306,7 @@ export default function DesktopLayout({
               />
             </div>
           ) : currentView === 'apps-hub' ? (
-            /* ALL 271 EDUCATIONAL APPLICATIONS MARKETPLACE (DESKTOP ONLY) */
+            /* ALL 264 EDUCATIONAL APPLICATIONS MARKETPLACE (DESKTOP ONLY) */
             <DesktopAppsMarketplace
               apps={state.apps || []}
               activeApp={activeApp}
@@ -288,12 +360,13 @@ export default function DesktopLayout({
               selectedLanguage={selectedLanguage}
             />
           ) : currentView === 'mock-tests' ? (
-            /* USER-CREATED MOCK TESTS (DESKTOP WIDE) */
+            /* AVAILABLE MOCK TESTS (USER & ADMIN PUBLISHED, PER-APP CATEGORY CONTROLS) */
             <MockTestsList
               mockTests={mockTests}
               mockTestAttempts={mockTestAttempts}
               activeApp={activeApp}
               userId={currentUserUid || 'user-guest'}
+              availabilityConfig={state.mockTestAvailabilityConfig}
               onOpenGenerator={onOpenGenerator}
               onStartTest={onStartMockTest}
               onReviewAttempt={onReviewMockAttempt}
@@ -312,6 +385,7 @@ export default function DesktopLayout({
               onLanguageChange={onLanguageChange}
               isDesktopMode={true}
               onOpenPracticeAppearance={onOpenPracticeAppearance}
+              onOpenSettings={onOpenSettings}
             />
           ) : currentView === 'bookmarks' ? (
             /* BOOKMARKS (DESKTOP WIDE) */

@@ -460,7 +460,7 @@ function mergeSyllabi(baseSyllabus: Subject[], incomingSyllabus: Subject[]): Sub
 }
 
 /**
- * Consolidates existing DB apps into strictly ONE app per examination (271 total),
+ * Consolidates existing DB apps into strictly ONE app per examination (264 total),
  * merging legacy language-specific variants (-en, -te, -hi, etc.) without losing syllabus or settings.
  */
 export function mergeExamNetworkWithExistingDb(existingApps: AppConfig[]): AppConfig[] {
@@ -548,7 +548,7 @@ function normalizeQuestionKeyText(text: string): string {
 
 /**
  * Full-state consolidation migration:
- * - Merges all 542 medium-specific apps into 271 single bilingual apps.
+ * - Merges all 528 medium-specific apps into 264 single bilingual apps.
  * - Remaps all questions, current affairs, posters, subscriptions, coupons, notifications,
  *   purchases, orders, payments, mock tests, bookmarks, audit logs, and gateway overrides.
  * - Normalizes bilingual MCQ translations and eliminates exact duplicates while preserving every unique record.
@@ -563,7 +563,7 @@ export function migrateAppStateToConsolidatedApps<T extends Partial<AppState> & 
   let migrated = false;
   const nextState: any = { ...rawState };
 
-  // 1. Consolidate Apps (542 -> 271)
+  // 1. Consolidate Apps (528 -> 264)
   const prevApps = Array.isArray(rawState.apps) ? rawState.apps : [];
   const consolidatedApps = mergeExamNetworkWithExistingDb(prevApps);
   if (
@@ -753,6 +753,27 @@ export function migrateAppStateToConsolidatedApps<T extends Partial<AppState> & 
       nextState.paymentGatewayConfig = {
         ...rawState.paymentGatewayConfig,
         appOverrides: nextOverrides,
+      };
+    }
+  }
+
+  // 6. Remap mockTestAvailabilityConfig.appOverrides keys if present
+  if (
+    rawState.mockTestAvailabilityConfig?.appOverrides &&
+    typeof rawState.mockTestAvailabilityConfig.appOverrides === 'object'
+  ) {
+    const nextMockOverrides: Record<string, any> = {};
+    let mockOverridesChanged = false;
+    for (const [k, v] of Object.entries(rawState.mockTestAvailabilityConfig.appOverrides)) {
+      const resolved = resolveConsolidatedAppId(k);
+      if (resolved !== k) mockOverridesChanged = true;
+      nextMockOverrides[resolved] = { ...(nextMockOverrides[resolved] || {}), ...(v as any) };
+    }
+    if (mockOverridesChanged) {
+      migrated = true;
+      nextState.mockTestAvailabilityConfig = {
+        ...rawState.mockTestAvailabilityConfig,
+        appOverrides: nextMockOverrides,
       };
     }
   }

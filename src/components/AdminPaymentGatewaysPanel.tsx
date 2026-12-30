@@ -48,13 +48,6 @@ const GATEWAYS: Array<{
     accent: 'bg-[#5D2EE8]',
     badgeColor: 'text-violet-600 dark:text-violet-400',
   },
-  {
-    id: 'google_play',
-    name: 'Google Play Billing',
-    description: 'Android Play Store In-App Billing & Play Balance',
-    accent: 'bg-[#0F766E]',
-    badgeColor: 'text-emerald-600 dark:text-emerald-400',
-  },
 ];
 
 function GatewayBrandBadge({ id }: { id: PaymentGatewayId }) {
@@ -67,27 +60,16 @@ function GatewayBrandBadge({ id }: { id: PaymentGatewayId }) {
       </svg>
     );
   }
-  if (id === 'cashfree') {
-    return (
-      <svg className="h-9 w-9 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#5D2EE8" />
-        <path
-          d="M21.8 11.4C20.5 9.8 18.6 9 16.4 9C12.3 9 9.2 12 9.2 16C9.2 20 12.3 23 16.4 23C18.7 23 20.7 22.1 22 20.4"
-          stroke="#FFFFFF"
-          strokeWidth="3.2"
-          strokeLinecap="round"
-        />
-        <path d="M15.5 16H22.5" stroke="#00D09C" strokeWidth="3" strokeLinecap="round" />
-      </svg>
-    );
-  }
   return (
-    <svg className="h-9 w-9 shrink-0 border border-slate-200 rounded-lg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#F8FAFC" />
-      <path d="M9.5 7.4C9.2 7.8 9 8.4 9 9.1V22.9C9 23.6 9.2 24.2 9.5 24.6L17.6 16L9.5 7.4Z" fill="#2196F3" />
-      <path d="M20.6 19.1L17.6 16L20.6 12.9L23.9 14.8C24.8 15.3 24.8 16.7 23.9 17.2L20.6 19.1Z" fill="#FFC107" />
-      <path d="M20.6 19.1L17.6 16L9.5 24.6C10 25.1 10.8 25.2 11.7 24.7L20.6 19.1Z" fill="#4CAF50" />
-      <path d="M20.6 12.9L11.7 7.3C10.8 6.8 10 6.9 9.5 7.4L17.6 16L20.6 12.9Z" fill="#F44336" />
+    <svg className="h-9 w-9 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#5D2EE8" />
+      <path
+        d="M21.8 11.4C20.5 9.8 18.6 9 16.4 9C12.3 9 9.2 12 9.2 16C9.2 20 12.3 23 16.4 23C18.7 23 20.7 22.1 22 20.4"
+        stroke="#FFFFFF"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+      <path d="M15.5 16H22.5" stroke="#00D09C" strokeWidth="3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -148,7 +130,6 @@ export default function AdminPaymentGatewaysPanel({
   const [selectiveDraft, setSelectiveDraft] = useState<PaymentGatewayAppRule>({
     razorpay: config.defaults.razorpay,
     cashfree: config.defaults.cashfree,
-    google_play: config.defaults.google_play,
   });
 
   const showToast = (msg: string) => {
@@ -295,7 +276,7 @@ export default function AdminPaymentGatewaysPanel({
                 Payment Options Control
               </h3>
               <p className="text-xs text-indigo-900/80 mt-0.5">
-                Enable or disable Razorpay, Cashfree Payments, and Google Play Billing anytime.
+                Enable or disable Razorpay and Cashfree Payments anytime.
               </p>
             </div>
           </div>
@@ -443,8 +424,8 @@ export default function AdminPaymentGatewaysPanel({
           </div>
         )}
 
-        {/* THREE GATEWAY SWITCH CARDS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {/* GATEWAY SWITCH CARDS */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {GATEWAYS.map((gw) => {
             const isEnabled = currentRuleForCards[gw.id];
             return (
@@ -494,7 +475,7 @@ export default function AdminPaymentGatewaysPanel({
         {scopeMode === 'selective' && (
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-amber-200/70">
             <span className="text-xs text-indigo-900/80">
-              Applies the 3 gateway toggles above only to the {selectedAppIds.length} selected apps.
+              Applies the gateway toggles above only to the {selectedAppIds.length} selected apps.
             </span>
             <button
               type="button"
@@ -538,7 +519,6 @@ export default function AdminPaymentGatewaysPanel({
                 <th className="py-3 px-4 sm:px-6">App Name</th>
                 <th className="py-3 px-3 text-center">Razorpay</th>
                 <th className="py-3 px-3 text-center">Cashfree</th>
-                <th className="py-3 px-3 text-center">Google Play</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-indigo-200/60 text-xs">
@@ -567,14 +547,6 @@ export default function AdminPaymentGatewaysPanel({
                         disabled={isSaving}
                         label={`Cashfree for ${app.name}`}
                         onChange={(v) => handleMatrixToggle(app.id, 'cashfree', v)}
-                      />
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <ToggleSwitch
-                        checked={eff.google_play}
-                        disabled={isSaving}
-                        label={`Google Play for ${app.name}`}
-                        onChange={(v) => handleMatrixToggle(app.id, 'google_play', v)}
                       />
                     </td>
                   </tr>

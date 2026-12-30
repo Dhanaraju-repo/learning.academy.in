@@ -350,17 +350,6 @@ export default function DesktopStudentHome({
 
   // Handle card launch
   const handleStartCard = (subjectId: string) => {
-    const canAccess =
-      isAdminLoggedIn || hasSubjectAccess(activeApp, subjectId, { dbState: dbStateSnapshot });
-    if (!canAccess) {
-      if (onOpenSubscriptionPlans) {
-        onOpenSubscriptionPlans();
-      } else if (subscriptions && subscriptions.length > 0) {
-        onOpenCheckout(subscriptions[0]);
-      }
-      return;
-    }
-
     try {
       if (activeApp?.id) {
         localStorage.removeItem(`syllabus_selected_unit_id_${activeApp.id}`);
@@ -680,7 +669,7 @@ export default function DesktopStudentHome({
                 {subjectFilter === 'prelims' ? `${examPrefix} Prelims Subjects` : `${examPrefix} Mains Subjects`}
               </h3>
               <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                {filteredSubjects.length} {filteredSubjects.length === 1 ? 'Subject' : 'Subjects'} · First subject is FREE · Subscribe to unlock remaining subjects
+                {filteredSubjects.length} {filteredSubjects.length === 1 ? 'Subject' : 'Subjects'} · First subject is completely free
               </p>
             </div>
           </div>
@@ -780,18 +769,6 @@ export default function DesktopStudentHome({
                       className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                     />
 
-                    {!isUnlocked && (
-                      <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1.5px] flex flex-col items-center justify-center p-4 text-center z-20">
-                        <div className="h-11 w-11 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-amber-800 mb-2 shadow-lg">
-                          <Lock className="h-5 w-5" />
-                        </div>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-300 text-slate-950 border border-amber-400 shadow-md whitespace-nowrap">
-                          <Crown className="h-3.5 w-3.5" />
-                          <span>PRO • SUBSCRIBE TO UNLOCK</span>
-                        </span>
-                      </div>
-                    )}
-
                     {/* Top Bar: PRELIMS/MAINS + Free Badge & Total MCQ Badge */}
                     <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 z-30">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -855,8 +832,8 @@ export default function DesktopStudentHome({
                       }}
                       className="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
                     >
-                      {isUnlocked ? <Play className="w-3.5 h-3.5 fill-white" /> : <Lock className="w-3.5 h-3.5" />}
-                      <span>{isUnlocked ? 'Start Practice' : 'Unlock Subject'}</span>
+                      <Play className="w-3.5 h-3.5 fill-white" />
+                      <span>{isUnlocked ? 'Start Practice' : 'Open Subject'}</span>
                     </button>
 
                     <button

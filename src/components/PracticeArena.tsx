@@ -60,6 +60,7 @@ import {
   useMcqAppearance,
   getAppearanceRuntimeStyles,
   colorWithAlpha,
+  isAppearanceColorDark,
   playPracticeSound,
   triggerPracticeHaptic,
 } from '../lib/mcqAppearanceStore';
@@ -71,7 +72,19 @@ import {
 } from '../utils/practiceMotion';
 import { perfMonitor } from '../utils/performanceMonitor';
 import PracticeMotionModal from './PracticeMotionModal';
-import { getExamLanguageInfo, getLocalizedMcq, getSupportedLanguagesForApp } from '../lib/examLanguages';
+import {
+  getBilingualMcqPair,
+  getExamLanguageInfo,
+  getLocalizedMcq,
+  getSupportedLanguagesForApp,
+  resolveBilingualLanguagePair,
+} from '../lib/examLanguages';
+import {
+  BilingualExplanationBlock,
+  BilingualOptionRow,
+  BilingualPairLabel,
+  BilingualQuestionStem,
+} from './BilingualPanel';
 import BackButton from './ui/BackButton';
 import { registerBackLayer } from '../lib/backNavigation';
 
@@ -524,7 +537,8 @@ export default function PracticeArena({
     [onLanguageChange]
   );
 
-  const [isBilingualView, setIsBilingualView] = useState<boolean>(false);
+  const bilingualLangPair = useMemo(() => resolveBilingualLanguagePair(activeApp), [activeApp]);
+  const [isBilingualView, setIsBilingualView] = useState<boolean>(true);
 
   // Session random seed to regenerate shuffled options on new sessions/retries
   const [sessionSeed, setSessionSeed] = useState<number>(() => Date.now());
@@ -846,9 +860,7 @@ export default function PracticeArena({
   // Reset flashcard side on index change, and clean up any active burst animation
   useEffect(() => {
     RightAnswerBurstManager.stopAndClean();
-    setIsExplanationCollapsed(false);
     setIsCardFlipped(false);
-
   }, [currentIdx]);
 
   // Clean up burst animation timers and particles when leaving screen / unmounting
@@ -903,6 +915,10 @@ export default function PracticeArena({
   const totalQuestionsCount = activeQuestions.length;
   const safeIdx = Math.max(0, Math.min(currentIdx, Math.max(0, totalQuestionsCount - 1)));
   const currentQ = activeQuestions[safeIdx] || activeQuestions[0];
+  const bilingualCurrentQ = useMemo(
+    () => getBilingualMcqPair(currentQ, activeApp),
+    [currentQ, activeApp]
+  );
   const localizedCurrentQ = useMemo(
     () => getLocalizedMcq(currentQ, practiceLanguage),
     [currentQ, practiceLanguage]
@@ -1344,17 +1360,8 @@ export default function PracticeArena({
     }
   }
 
-  // If test is submitted, render Premium Result Screen localized to current practiceLanguage
+  // If test is submitted, render Bilingual Premium Result Screen with raw multi-language questions preserved
   if (isTestSubmitted) {
-    const localizedQuestionsForResults: Question[] = activeQuestions.map((q) => {
-      const loc = getLocalizedMcq(q, practiceLanguage);
-      return {
-        ...q,
-        questionText: loc.questionText,
-        options: loc.options,
-        explanation: loc.explanation,
-      };
-    });
     return (
       <PremiumResultScreen
         activeApp={activeApp}
@@ -1362,7 +1369,7 @@ export default function PracticeArena({
         unitName={unitObj?.name}
         topicName={topicName}
         subtopicName={activeTitle}
-        questions={localizedQuestionsForResults}
+        questions={activeQuestions}
         selectedAnswers={selectedAnswers}
         timeSpentSeconds={totalTimeSpentSeconds || 120}
         onPracticeAgain={() => {
@@ -1399,27 +1406,38 @@ export default function PracticeArena({
     );
   }
 
-  // Explanation text and answered state
-  const currentExplanationText = (currentQ?.explanation || '').trim();
+  // Explanation availability across either English or configured secondary language
+  const hasAnyExplanation =
+    bilingualCurrentQ.english.isExplanationAvailable ||
+    bilingualCurrentQ.secondary.isExplanationAvailable;
   const hasAnsweredCurrent = !!selectedAnswers[currentQ?.id] || isTestSubmitted;
-  const isSplitView = hasAnsweredCurrent && !!currentExplanationText;
+  const isSplitView =
+    appearance.explanationPlacement !== 'below' && hasAnsweredCurrent && hasAnyExplanation;
 
-  // Active outer container width - fills entire workspace cleanly in Desktop Mode while preserving Screen Size presets
+  // Active outer container width - widens cleanly for side-by-side bilingual questions + right-side explanation
   const activeContainerClass = isDesktopMode
     ? (screenSize === 'small'
-        ? (isSplitView ? 'max-w-2xl md:max-w-4xl lg:max-w-5xl' : 'max-w-2xl')
+        ? (isSplitView ? 'max-w-3xl md:max-w-5xl lg:max-w-6xl' : 'max-w-2xl')
         : screenSize === 'medium'
-          ? (isSplitView ? 'max-w-4xl lg:max-w-6xl' : 'max-w-4xl')
+          ? (isSplitView ? 'max-w-5xl lg:max-w-7xl' : 'max-w-4xl')
           : 'max-w-none w-full')
     : (screenSize === 'small'
-        ? (isSplitView ? 'max-w-xl md:max-w-4xl lg:max-w-5xl' : 'max-w-xl')
+        ? (isSplitView ? 'max-w-2xl md:max-w-5xl lg:max-w-6xl' : 'max-w-xl')
         : screenSize === 'medium'
-          ? (isSplitView ? 'max-w-3xl md:max-w-5xl lg:max-w-6xl' : 'max-w-3xl')
+          ? (isSplitView ? 'max-w-4xl md:max-w-6xl lg:max-w-7xl' : 'max-w-3xl')
           : screenSize === 'xl'
-            ? (isSplitView ? 'max-w-full 2xl:max-w-[1800px]' : 'max-w-4xl lg:max-w-5xl')
-            : (isSplitView ? 'max-w-5xl xl:max-w-7xl 2xl:max-w-[1720px]' : 'max-w-3xl lg:max-w-4xl'));
+            ? (isSplitView ? 'max-w-full 2xl:max-w-[1800px]' : 'max-w-5xl lg:max-w-6xl')
+            : (isSplitView ? 'max-w-6xl xl:max-w-[1640px]' : 'max-w-5xl lg:max-w-6xl'));
 
   const appearanceRt = getAppearanceRuntimeStyles(appearance);
+  const globalFontPreset = FONT_PRESETS.find((p) => p.id === fontSettings.fontFamily) || FONT_PRESETS[0];
+  const resolvedFontFamily =
+    appearance.mcqFontFamily === 'inherit'
+      ? globalFontPreset.fontFamilyCSS
+      : appearanceRt.fontFamilyCSS;
+  const highContrastFilter = fontSettings.highContrastText ? 'contrast(1.08)' : undefined;
+  const isDarkOptions = isAppearanceColorDark(appearance.optionsBg);
+  const isDarkExplanation = isAppearanceColorDark(appearance.explanationBg);
   const progressPct = activeQuestions.length > 0 ? Math.round(((safeIdx + 1) / activeQuestions.length) * 100) : 0;
 
   const questionScaledStyle: React.CSSProperties = {
@@ -1488,7 +1506,8 @@ export default function PracticeArena({
             ? appearanceRt.screenBgResolved
             : 'none',
           backgroundSize: appearanceRt.patternBgSize || 'auto',
-          fontFamily: appearanceRt.fontFamilyCSS,
+          fontFamily: resolvedFontFamily,
+          filter: highContrastFilter,
           transitionDuration: appearanceRt.transitionDuration,
         }}
       >
@@ -1585,22 +1604,10 @@ export default function PracticeArena({
             />
           )}
 
-          {/* Bilingual View Toggle (when regional language selected) */}
-          {practiceLanguage !== 'en' && (
-            <button
-              type="button"
-              onClick={() => setIsBilingualView(!isBilingualView)}
-              className="h-7 sm:h-8 px-2 rounded-lg flex items-center justify-center text-[10px] sm:text-xs font-black transition-all cursor-pointer border shrink-0"
-              style={
-                isBilingualView
-                  ? { background: appearance.accentColor, color: '#ffffff', borderColor: appearance.accentColor }
-                  : { background: 'var(--bg-secondary)', color: appearance.accentColor, borderColor: colorWithAlpha(appearance.borderColor, 0.75) }
-              }
-              title="Toggle Bilingual View"
-            >
-              Bilingual
-            </button>
-          )}
+          {/* Configured Side-by-Side Bilingual Language Pair Indicator */}
+          <div className="hidden sm:flex items-center px-2.5 h-7 sm:h-8 rounded-lg bg-slate-50 border border-slate-200 shrink-0">
+            <BilingualPairLabel pair={bilingualLangPair} compact />
+          </div>
 
           {/* Question Palette */}
           <button
@@ -1724,236 +1731,123 @@ export default function PracticeArena({
       {/* 4. MAIN QUESTION & EXPLANATION CARD (Adjustable Desktop Side-by-Side for Lengthy Explanations) */}
       {/* ======================================================== */}
       {(() => {
-        const questionText = localizedCurrentQ.questionText || '';
-        const localizedExplanation = localizedCurrentQ.explanation || '';
         const hasAnswered = !!selectedAnswers[currentQ.id];
         const correctOpt = String(currentQ.correctOption || '').toUpperCase().trim();
         const isCurrentAnswerCorrect = hasAnswered && selectedAnswers[currentQ.id] === correctOpt;
+        const canShowExplanation =
+          hasAnswered &&
+          hasAnyExplanation &&
+          (appearance.explanationDisplayStyle === 'card' || !isExplanationCollapsed);
 
-        // Reusable Question Box Component
+        // Reusable Question Box Component (Side-by-Side Bilingual: English Left | Secondary Right)
         const renderQuestionBox = () => {
           const bookmarkedNow = isBookmarked(bookmarks, 'mcq', currentQ?.id);
+          const metaLabel = [subjName, unitObj?.name, topicName].filter(Boolean).join(' · ');
 
           return (
-            <div 
-              className={`overflow-hidden ${currentScreenConfig.questionBoxMinHeightClass} flex flex-col justify-center relative transition-all`}
-              style={{ 
-                background: appearanceRt.questionBgResolved,
-                color: appearance.questionText,
-                borderRadius: `${appearance.questionRadius}px`,
-                padding: appearanceRt.questionPaddingCss,
-                boxShadow: appearanceRt.boxShadow,
-                borderWidth: `${appearance.borderWidth}px`,
-                borderStyle: 'solid',
-                borderColor: appearance.animatedAccentBorder
-                  ? appearance.accentColor
-                  : colorWithAlpha(appearance.borderColor, 0.45),
-                backdropFilter: appearanceRt.glassBackdrop,
-                textAlign: appearance.questionAlignment,
-                transitionDuration: appearanceRt.transitionDuration,
-              }}
-            >
-              {appearance.animatedAccentBorder && (
-                <div
-                  className="absolute top-0 inset-x-0 h-1"
-                  style={{
-                    background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent}, ${appearance.accentColor})`,
-                  }}
-                />
-              )}
-
-              {/* Bookmark Button */}
-              <button
-                type="button"
-                onClick={handleToggleBookmarkCurrent}
-                title={bookmarkedNow ? 'Remove Bookmark' : 'Bookmark Question'}
-                className="absolute top-2 right-2 sm:top-3 sm:right-3 p-1.5 sm:p-2 rounded-xl border transition-all active:scale-90 cursor-pointer"
-                style={
-                  bookmarkedNow
-                    ? {
-                        background: appearance.bookmarkColor,
-                        borderColor: appearance.bookmarkColor,
-                        color: '#0f172a',
-                      }
-                    : {
-                        background: 'rgba(0,0,0,0.18)',
-                        borderColor: 'rgba(255,255,255,0.14)',
-                        color: appearance.questionText,
-                      }
-                }
-              >
-                {bookmarkedNow ? (
-                  <BookmarkCheck className="w-4 h-4 sm:w-5 sm:h-5" />
-                ) : (
-                  <Bookmark className="w-4 h-4 sm:w-5 sm:h-5" />
-                )}
-              </button>
-
-              <div className="space-y-1.5 w-full mx-auto py-1 pr-8 sm:pr-10">
-                {(appearance.questionNumberPlacement === 'inline-badge' || appearance.showMarksAndLabels) && (
-                  <div
-                    className={`flex items-center flex-wrap gap-2 text-[11px] font-semibold opacity-80 ${
-                      appearance.questionAlignment === 'center' ? 'justify-center' : 'justify-start'
-                    }`}
-                  >
-                    {appearance.questionNumberPlacement === 'inline-badge' && (
-                      <span className="font-mono font-bold">Q{safeIdx + 1}/{activeQuestions.length}</span>
-                    )}
-                    {appearance.showMarksAndLabels && (
-                      <span>+1 / -1 Marks</span>
-                    )}
-                  </div>
-                )}
-
-                <h3 
-                  style={{ ...questionScaledStyle, color: appearance.questionText }} 
-                  className={`${currentScreenConfig.questionTextClass} drop-shadow-xs`}
-                >
-                  <MathText text={questionText} />
-                </h3>
-
-                {localizedCurrentQ.isFallback && (
-                  <p className="text-[10px] font-bold opacity-75 pt-0.5">
-                    Showing {getExamLanguageInfo(localizedCurrentQ.resolvedLanguage).name} · {getExamLanguageInfo(practiceLanguage).nativeName} translation pending
-                  </p>
-                )}
-              </div>
-            </div>
+            <BilingualQuestionStem
+              pair={bilingualCurrentQ}
+              imageUrl={currentQ?.imageUrl}
+              textStyle={questionScaledStyle}
+              appearance={appearance}
+              appearanceRt={appearanceRt}
+              questionNumber={safeIdx + 1}
+              totalQuestions={activeQuestions.length}
+              isBookmarked={bookmarkedNow}
+              onToggleBookmark={handleToggleBookmarkCurrent}
+              metaLabel={metaLabel}
+            />
           );
         };
 
-        // Reusable Options Buttons List Component
+        // Reusable Synchronized Bilingual Options Buttons List
         const renderOptionsButtons = () => (
-          <div className="space-y-1.5 sm:space-y-2">
-            {uniqueOptionKeys.map((optKey) => {
-              const optText = localizedCurrentQ.options[optKey] || (currentQ?.options ? currentQ.options[optKey] : null);
-              if (!optText) return null;
+          <div className="space-y-2">
+            {bilingualCurrentQ.optionKeys.map((optKey) => {
               const isSelected = selectedAnswers[currentQ.id] === optKey;
               const isCorrect = optKey === correctOpt;
-
-              let boxStyle = '';
-              let textStyle = '';
-              let letterStyle = '';
-              let boxInlineStyle: React.CSSProperties = {
-                borderRadius: `${appearance.optionRadius}px`,
-                padding: appearanceRt.optionPaddingCss,
-                borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
-                borderStyle: 'solid',
-                transitionDuration: appearanceRt.transitionDuration,
-              };
-              let textInlineStyle: React.CSSProperties = {};
-              let letterInlineStyle: React.CSSProperties = {};
-
-              if (!hasAnswered) {
-                boxStyle = `shadow-2xs cursor-pointer ${appearanceRt.hoverClass} ${appearanceRt.tapClass}`;
-                boxInlineStyle = {
-                  ...boxInlineStyle,
-                  background: appearanceRt.optionsBgResolved,
-                  color: appearance.optionsText,
-                  borderColor: colorWithAlpha(appearance.borderColor, 0.6),
-                };
-                textStyle = 'font-bold';
-                textInlineStyle = { color: appearance.optionsText };
-                letterStyle = 'font-black';
-                letterInlineStyle = { color: appearance.accentColor };
-              } else {
-                if (isCorrect) {
-                  boxStyle = 'text-white shadow-sm cursor-default';
-                  boxInlineStyle = {
-                    ...boxInlineStyle,
-                    background: appearance.correctColor,
-                    borderColor: appearance.correctColor,
-                    color: '#ffffff',
-                    boxShadow:
-                      appearance.correctRevealAnimation === 'glow'
-                        ? `0 0 0 3px ${colorWithAlpha(appearance.correctColor, 0.3)}`
-                        : undefined,
-                  };
-                  textStyle = 'text-white font-bold';
-                  letterStyle = 'text-white font-black';
-                } else if (isSelected && !isCorrect) {
-                  boxStyle = 'text-white shadow-sm cursor-default';
-                  boxInlineStyle = {
-                    ...boxInlineStyle,
-                    background: appearance.incorrectColor,
-                    borderColor: appearance.incorrectColor,
-                    color: '#ffffff',
-                  };
-                  textStyle = 'text-white font-bold';
-                  letterStyle = 'text-white font-black';
-                } else {
-                  boxStyle = 'shadow-2xs cursor-default opacity-60';
-                  boxInlineStyle = {
-                    ...boxInlineStyle,
-                    background: appearanceRt.optionsBgResolved,
-                    color: appearance.optionsText,
-                    borderColor: colorWithAlpha(appearance.borderColor, 0.3),
-                  };
-                  textStyle = 'font-semibold';
-                  textInlineStyle = { color: appearance.optionsText };
-                  letterStyle = 'font-bold';
-                  letterInlineStyle = { color: appearance.accentColor };
-                }
-              }
-
               const shouldShake = hasAnswered && isSelected && !isCorrect && appearance.wrongShakeAnimation && !appearance.reducedMotion;
               const shouldBounce = hasAnswered && isCorrect && appearance.correctRevealAnimation === 'bounce' && !appearance.reducedMotion;
 
               return (
-                <motion.button
-                  type="button"
+                <motion.div
                   key={`${optKey}-${shouldShake ? wrongShakeTick : 0}`}
-                  disabled={hasAnswered}
                   animate={
                     shouldShake
                       ? { x: [0, -6, 6, -4, 4, 0] }
                       : shouldBounce
-                        ? { scale: [1, 1.02, 1] }
+                        ? { scale: [1, 1.01, 1] }
                         : {}
                   }
-                  transition={{ duration: 0.3 }}
-                  onClick={(e) => handleSelectOption(currentQ.id, optKey, e)}
-                  className={`w-full min-h-[34px] sm:min-h-[38px] text-left transition-all flex items-center justify-between select-none touch-manipulation ${boxStyle}`}
-                  style={boxInlineStyle}
+                  transition={{ duration: 0.28 }}
                 >
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <span 
-                      className={`${currentScreenConfig.optionLetterClass} ${letterStyle} shrink-0`}
-                      style={{ fontSize: optionScaledStyle.fontSize, ...letterInlineStyle }}
-                    >
-                      {optKey})
-                    </span>
-                    <div className="flex flex-col min-w-0">
-                      <span 
-                        style={{ ...optionScaledStyle, ...textInlineStyle }} 
-                        className={`${currentScreenConfig.optionTextClass} ${textStyle}`}
-                      >
-                        <MathText text={optText} />
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* White Circle with Check Icon */}
-                  {hasAnswered && isCorrect && (
-                    <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-white flex items-center justify-center shrink-0 ml-2 shadow-xs font-black" style={{ color: appearance.correctColor }}>
-                      <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3.5]" />
-                    </span>
-                  )}
-                  {/* White Circle with Cross for Wrong Selection */}
-                  {hasAnswered && isSelected && !isCorrect && (
-                    <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-white flex items-center justify-center shrink-0 ml-2 shadow-xs text-[10px] sm:text-xs font-black" style={{ color: appearance.incorrectColor }}>
-                      ✕
-                    </span>
-                  )}
-                </motion.button>
+                  <BilingualOptionRow
+                    optKey={optKey}
+                    englishText={bilingualCurrentQ.english.options[optKey]}
+                    englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
+                    secondaryText={bilingualCurrentQ.secondary.options[optKey]}
+                    secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
+                    secondaryLang={bilingualCurrentQ.secondaryLang}
+                    isSelected={isSelected}
+                    isCorrect={isCorrect}
+                    hasAnswered={hasAnswered}
+                    revealAnswers={true}
+                    disabled={hasAnswered}
+                    textStyle={optionScaledStyle}
+                    appearance={appearance}
+                    appearanceRt={appearanceRt}
+                    onClick={(e) => handleSelectOption(currentQ.id, optKey, e)}
+                    trailingIndicator={
+                      hasAnswered && isCorrect ? (
+                        <span
+                          className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0"
+                          style={{ background: appearance.correctColor }}
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </span>
+                      ) : hasAnswered && isSelected && !isCorrect ? (
+                        <span
+                          className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 text-[11px] font-black"
+                          style={{ background: appearance.incorrectColor }}
+                        >
+                          ✕
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                </motion.div>
               );
             })}
           </div>
         );
 
-        // Reusable Card Footer (Flag Question)
+        // Reusable Card Footer (Flag Question + Collapsible/Drawer Explanation Trigger)
         const renderCardFooter = () => (
-          <div className="pt-1.5 border-t border-purple-200/60 flex items-center justify-end gap-2 flex-wrap text-xs">
+          <div
+            className="pt-2 border-t flex items-center justify-between gap-2 flex-wrap text-xs"
+            style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}
+          >
+            <div>
+              {hasAnswered && hasAnyExplanation && appearance.explanationDisplayStyle !== 'card' && isExplanationCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setIsExplanationCollapsed(false)}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all hover:opacity-90"
+                  style={{
+                    background: colorWithAlpha(appearance.accentColor, isDarkOptions ? 0.22 : 0.1),
+                    color: isDarkOptions ? '#e2e8f0' : appearance.accentColor,
+                    borderColor: colorWithAlpha(appearance.accentColor, 0.35),
+                  }}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>
+                    {appearance.explanationDisplayStyle === 'drawer' ? 'Open Explanation Drawer' : 'Show Explanation'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             <div className="flex items-center gap-2">
               {isCurrentFlagged ? (
                 <button
@@ -1978,40 +1872,41 @@ export default function PracticeArena({
           </div>
         );
 
-        // Reusable Options Box Container (Separate Box Type)
+        // Reusable Options Box Container (Separate Box Type honoring Practice Appearance)
         const renderOptionsBox = () => (
-          <div 
-            className="overflow-hidden p-2.5 sm:p-3.5 lg:p-4 space-y-2 sm:space-y-2.5 relative transition-all"
-            style={{ 
+          <div
+            className="overflow-hidden p-3 sm:p-4 lg:p-5 space-y-2.5 sm:space-y-3 relative transition-all"
+            style={{
               background: appearanceRt.optionsBgResolved,
               borderRadius: `${appearance.optionRadius + 4}px`,
               borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
               borderStyle: 'solid',
-              borderColor: colorWithAlpha(appearance.borderColor, 0.6),
+              borderColor: colorWithAlpha(appearance.borderColor, 0.65),
               boxShadow: appearanceRt.boxShadow,
               backdropFilter: appearanceRt.glassBackdrop,
+              fontFamily: resolvedFontFamily,
               transitionDuration: appearanceRt.transitionDuration,
             }}
           >
             {/* Top Accent Gradient Line */}
-            <div 
-              className="absolute top-0 left-0 right-0 h-1 opacity-70" 
+            <div
+              className="absolute top-0 left-0 right-0 h-1 opacity-70"
               style={{ background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})` }}
             />
 
             {/* Options Header Bar */}
-            <div 
-              className="flex items-center justify-between pb-1 sm:pb-1.5 border-b"
-              style={{ borderColor: `${appearance.optionsText}20` }}
+            <div
+              className="flex items-center justify-between pb-1.5 border-b"
+              style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.16) }}
             >
               <div className="flex items-center gap-1.5">
-                <span 
-                  className="p-0.5 sm:p-1 rounded-md opacity-80"
-                  style={{ background: `${appearance.accentColor}20`, color: appearance.accentColor }}
+                <span
+                  className="p-0.5 sm:p-1 rounded-md opacity-85"
+                  style={{ background: colorWithAlpha(appearance.accentColor, 0.15), color: appearance.accentColor }}
                 >
                   <Layers className="h-3.5 w-3.5" />
                 </span>
-                <span 
+                <span
                   className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: appearance.optionsText }}
                 >
@@ -2024,14 +1919,14 @@ export default function PracticeArena({
                   style={
                     isCurrentAnswerCorrect
                       ? {
-                          background: colorWithAlpha(appearance.correctColor, 0.14),
-                          color: appearance.correctColor,
-                          borderColor: colorWithAlpha(appearance.correctColor, 0.35),
+                          background: colorWithAlpha(appearance.correctColor, 0.15),
+                          color: isDarkOptions ? '#6ee7b7' : appearance.correctColor,
+                          borderColor: colorWithAlpha(appearance.correctColor, 0.4),
                         }
                       : {
-                          background: colorWithAlpha(appearance.incorrectColor, 0.14),
-                          color: appearance.incorrectColor,
-                          borderColor: colorWithAlpha(appearance.incorrectColor, 0.35),
+                          background: colorWithAlpha(appearance.incorrectColor, 0.15),
+                          color: isDarkOptions ? '#fda4af' : appearance.incorrectColor,
+                          borderColor: colorWithAlpha(appearance.incorrectColor, 0.4),
                         }
                   }
                 >
@@ -2043,113 +1938,116 @@ export default function PracticeArena({
             {/* Options List */}
             {renderOptionsButtons()}
 
-            {/* Subtopics & Flag */}
+            {/* Subtopics, Drawer Toggle & Flag */}
             {renderCardFooter()}
           </div>
         );
 
-        // Reusable Premium Explanation Box (Separate Box Type)
+        // Reusable Paragraph-Aligned Bilingual Explanation Box (Beside on RIGHT on desktop or Below)
         const renderExplanationBox = (isSplit = false) => {
-          if (!hasAnswered || !localizedExplanation) return null;
+          if (!canShowExplanation) return null;
           return (
             <motion.div
-              initial={appearance.reducedMotion ? false : { opacity: 0, y: 8 }}
+              initial={appearance.reducedMotion ? false : { opacity: 0, y: appearance.explanationDisplayStyle === 'drawer' ? 14 : 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`overflow-hidden ${currentScreenConfig.explanationPaddingClass} space-y-3.5 lg:space-y-4 relative transition-all ${
-                isSplit ? 'md:sticky md:top-4' : ''
+              className={`overflow-hidden ${currentScreenConfig.explanationPaddingClass} space-y-3 relative transition-all ${
+                isSplit ? 'lg:sticky lg:top-4' : ''
               }`}
-              style={{ 
+              style={{
                 background: appearanceRt.explanationBgResolved,
                 borderRadius: `${appearance.questionRadius}px`,
                 borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
                 borderStyle: 'solid',
-                borderColor: colorWithAlpha(appearance.accentColor, 0.35),
+                borderColor: appearance.animatedAccentBorder
+                  ? appearance.accentColor
+                  : colorWithAlpha(appearance.accentColor, 0.4),
                 color: appearance.explanationText,
                 boxShadow: appearanceRt.boxShadow,
                 backdropFilter: appearanceRt.glassBackdrop,
+                fontFamily: resolvedFontFamily,
               }}
             >
-              {/* Subtle top shimmer line */}
-              <div 
-                className="absolute top-0 left-0 right-0 h-1.5 opacity-70" 
+              {appearance.explanationDisplayStyle === 'drawer' && (
+                <div className="mx-auto w-10 h-1 rounded-full opacity-30 mb-1" style={{ background: appearance.explanationText }} />
+              )}
+
+              {/* Subtle top accent strip */}
+              <div
+                className="absolute top-0 left-0 right-0 h-1 opacity-75"
                 style={{ background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})` }}
               />
 
-              {/* Header: Verified Emerald Icon + Bold themed "Explanation" + TTS + Orientation Toggle */}
-              <div 
+              {/* Header */}
+              <div
                 className="flex items-center justify-between gap-2 border-b pb-2.5"
-                style={{ borderColor: `${appearance.explanationText}20` }}
+                style={{ borderColor: colorWithAlpha(appearance.explanationText, 0.16) }}
               >
-                <div className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 lg:w-8 lg:h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center font-black shadow-md shadow-emerald-600/30 shrink-0">
-                    <Check className="w-4 h-4 lg:w-5 lg:h-5 stroke-[3.5]" />
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-7 h-7 rounded-xl text-white flex items-center justify-center font-black shadow-xs shrink-0"
+                    style={{ background: appearance.correctColor }}
+                  >
+                    <Check className="w-4 h-4 stroke-[3.5]" />
                   </span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span 
-                        className="text-base sm:text-lg lg:text-xl font-black tracking-tight"
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className="text-sm sm:text-base font-black tracking-tight"
                         style={{ color: appearance.explanationText }}
                       >
                         Explanation
                       </span>
-                      <span 
-                        className="hidden sm:inline-flex items-center gap-1 text-[10px] sm:text-xs font-black uppercase px-2 py-0.5 rounded-full border"
-                        style={{ 
-                          background: `${appearance.accentColor}15`, 
-                          color: appearance.accentColor,
-                          borderColor: `${appearance.accentColor}30`
+                      <span
+                        className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full border whitespace-nowrap"
+                        style={{
+                          background: colorWithAlpha(appearance.accentColor, 0.12),
+                          color: isDarkExplanation ? '#e2e8f0' : appearance.accentColor,
+                          borderColor: colorWithAlpha(appearance.accentColor, 0.3),
                         }}
                       >
-                        <Sparkles className="w-2.5 h-2.5" />
-                        Verified Concept
+                        {bilingualLangPair.primary.name} · {bilingualLangPair.secondary.nativeName}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 sm:gap-2">
-
-
-                  {/* Collapse toggle */}
+                {appearance.explanationDisplayStyle !== 'card' && (
                   <button
                     type="button"
-                    onClick={() => setIsExplanationCollapsed(!isExplanationCollapsed)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs sm:text-sm font-black text-slate-800 hover:text-amber-950 border border-amber-200/80 shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
+                    onClick={() => setIsExplanationCollapsed(true)}
+                    className="px-2.5 py-1 rounded-xl text-xs font-bold border shadow-2xs flex items-center gap-1 cursor-pointer transition-all shrink-0"
+                    style={{
+                      background: isDarkExplanation ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.85)',
+                      borderColor: colorWithAlpha(appearance.borderColor, 0.65),
+                      color: appearance.explanationText,
+                    }}
                   >
-                    <span>{isExplanationCollapsed ? 'Show Details' : 'Hide'}</span>
-                    {isExplanationCollapsed ? (
-                      <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
-                    ) : (
-                      <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
-                    )}
+                    <span>Hide</span>
+                    <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
                   </button>
-                </div>
+                )}
               </div>
 
-              {/* Explanation Content: High contrast, readable rich text */}
-              {!isExplanationCollapsed && (
-                <div 
-                  style={{ 
-                    ...explanationScaledStyle, 
-                    color: appearance.explanationText,
-                    borderColor: `${appearance.explanationText}15`
-                  }} 
-                  className="font-normal pt-1 border-t mt-2 space-y-2"
-                >
-                  <MathText text={localizedExplanation} />
-                </div>
-              )}
+              {/* Paragraph-by-paragraph aligned Bilingual Explanation */}
+              <BilingualExplanationBlock
+                pair={bilingualCurrentQ}
+                textStyle={explanationScaledStyle}
+                appearance={appearance}
+                appearanceRt={appearanceRt}
+                hideHeader={true}
+                className="shadow-none"
+              />
             </motion.div>
           );
         };
 
         const motionVariants = getQuestionMotionVariants(
-          motionConfig.style, 
-          slideDir, 
+          motionConfig.style,
+          slideDir,
           motionConfig.reducedMotion || appearance.reducedMotion
         );
 
-        const useDesktopSplit = appearance.explanationPlacement === 'split-desktop' && hasAnswered && !!localizedExplanation;
+        const useDesktopSplit = canShowExplanation && appearance.explanationPlacement !== 'below';
 
         return (
           <AnimatePresence mode="wait">
@@ -2162,17 +2060,15 @@ export default function PracticeArena({
               className="w-full relative z-10"
             >
               <div
-                className={`w-full mx-auto ${
+                className={
                   useDesktopSplit
-                    ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
-                    : isDesktopMode && (screenSize === 'large' || screenSize === 'xl')
-                      ? 'w-full flex flex-col'
-                      : 'max-w-3xl lg:max-w-4xl flex flex-col'
-                }`}
-                style={!useDesktopSplit ? { gap: appearanceRt.cardSpacingCss } : undefined}
+                    ? 'w-full max-w-[1640px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-start'
+                    : 'w-full max-w-[1440px] mx-auto flex flex-col'
+                }
+                style={{ gap: appearanceRt.cardSpacingCss }}
               >
                 <div
-                  className={useDesktopSplit ? 'lg:col-span-7 flex flex-col' : 'flex flex-col'}
+                  className={useDesktopSplit ? 'lg:col-span-7 flex flex-col min-w-0' : 'flex flex-col min-w-0'}
                   style={{ gap: appearanceRt.cardSpacingCss }}
                 >
                   {/* Separate Box 1: Question Box */}
@@ -2182,9 +2078,9 @@ export default function PracticeArena({
                   {renderOptionsBox()}
                 </div>
 
-                {/* Explanation Box - either below or desktop side-by-side split */}
-                {hasAnswered && localizedExplanation && (
-                  <div className={useDesktopSplit ? 'lg:col-span-5' : 'w-full'}>
+                {/* Explanation Box — beside question/options on RIGHT on desktop split, or below */}
+                {canShowExplanation && (
+                  <div className={useDesktopSplit ? 'lg:col-span-5 min-w-0' : 'w-full min-w-0'}>
                     {renderExplanationBox(useDesktopSplit)}
                   </div>
                 )}
@@ -2339,34 +2235,57 @@ export default function PracticeArena({
         };
 
         const activeTheme = focusThemeStyles[focusBgTheme] || focusThemeStyles['warm-espresso'];
-        const isSplitView = hasAnswered && !!localizedExplanation;
-        const activeContainerWidth = isSplitView ? 'max-w-5xl xl:max-w-7xl 2xl:max-w-[1720px]' : 'max-w-3xl lg:max-w-4xl';
+        const hasFocusExplanation =
+          bilingualCurrentQ.english.isExplanationAvailable ||
+          bilingualCurrentQ.secondary.isExplanationAvailable;
+        const showFocusExplanation = hasAnswered && hasFocusExplanation;
+        const isSplitView =
+          appearance.explanationPlacement !== 'below' && showFocusExplanation;
+        const activeContainerWidth = 'max-w-6xl xl:max-w-[1440px]';
 
-        // Focus Mode Question Box
+        // Focus Mode Question Box (Side-by-Side Bilingual)
         const renderFocusQuestionBox = () => (
-          <div className="bg-gradient-to-r from-[#ff5a43] via-[#ff6f44] to-[#ff9147] rounded-3xl p-6 sm:p-8 lg:p-10 text-center text-white shadow-2xl border-2 border-orange-300/30 flex flex-col items-center justify-center relative">
-            <div className="space-y-2 text-center w-full max-w-4xl mx-auto py-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/20 text-orange-100 text-xs font-bold mb-1">
-                <span>Question {safeIdx + 1} of {activeQuestions.length}</span>
-              </div>
-              <h3 style={scaledTextStyle} className="text-lg sm:text-xl lg:text-2xl font-bold text-white leading-relaxed text-center drop-shadow-xs">
-                <MathText text={questionText} />
-              </h3>
+          <div className="rounded-2xl overflow-hidden shadow-xl border border-slate-200 bg-white">
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-600">
+              <span className="font-mono tabular-nums font-bold text-slate-900">
+                Question {safeIdx + 1} of {activeQuestions.length}
+              </span>
+              <BilingualPairLabel pair={bilingualLangPair} compact />
             </div>
+            <BilingualQuestionStem
+              pair={bilingualCurrentQ}
+              imageUrl={currentQ?.imageUrl}
+              textStyle={questionScaledStyle}
+              appearance={appearance}
+              appearanceRt={appearanceRt}
+              className="rounded-none border-0 shadow-none"
+            />
           </div>
         );
 
         // Focus Mode Options Box
         const renderFocusOptionsBox = () => (
-          <div className="bg-[#F3E5F5] rounded-3xl border-2 border-purple-200/90 shadow-2xl p-4 sm:p-6 lg:p-7 space-y-4 relative">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-purple-500 to-indigo-600" />
+          <div
+            className="rounded-3xl border-2 shadow-2xl p-4 sm:p-6 lg:p-7 space-y-4 relative overflow-hidden"
+            style={{
+              background: appearanceRt.optionsBgResolved,
+              borderColor: colorWithAlpha(appearance.borderColor, 0.8),
+              color: appearance.optionsText,
+            }}
+          >
+            <div
+              className="absolute top-0 left-0 right-0 h-1.5"
+              style={{
+                background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent}, ${appearance.accentColor})`,
+              }}
+            />
 
-            <div className="flex items-center justify-between pb-2 border-b border-purple-200/70">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded-lg bg-purple-200/80 text-purple-900">
+                <span className="p-1 rounded-lg bg-indigo-100 text-indigo-900">
                   <Layers className="h-4 w-4" />
                 </span>
-                <span className="text-xs sm:text-sm font-black text-purple-950 uppercase tracking-wider">
+                <span className="text-xs sm:text-sm font-black uppercase tracking-wider">
                   Choose the Correct Answer
                 </span>
               </div>
@@ -2381,72 +2300,45 @@ export default function PracticeArena({
               )}
             </div>
 
-            <div className="space-y-3">
-              {uniqueOptionKeys.map((optKey) => {
-                const optText = localizedCurrentQ.options[optKey] || (currentQ?.options ? currentQ.options[optKey] : null);
-                if (!optText) return null;
+            <div style={{ display: 'flex', flexDirection: 'column', gap: appearanceRt.cardSpacingCss }}>
+              {bilingualCurrentQ.optionKeys.map((optKey) => {
                 const isSelected = selectedAnswers[currentQ.id] === optKey;
                 const isCorrect = optKey === correctOpt;
-
-                let boxStyle = '';
-                let textStyle = '';
-                let letterStyle = '';
-
-                if (!hasAnswered) {
-                  boxStyle = 'bg-[#E3F2FD] hover:bg-[#D0E8FF] text-slate-900 border-2 border-[#BBDEFB] hover:border-blue-400 shadow-xs cursor-pointer active:scale-[0.99]';
-                  textStyle = 'text-slate-900 font-bold';
-                  letterStyle = 'text-blue-900 font-black';
-                } else {
-                  if (isCorrect) {
-                    boxStyle = 'bg-[#10b981] text-white border-2 border-emerald-600 shadow-md cursor-default scale-[1.01]';
-                    textStyle = 'text-white font-bold';
-                    letterStyle = 'text-white font-black';
-                  } else if (isSelected && !isCorrect) {
-                    boxStyle = 'bg-[#ef4444] text-white border-2 border-rose-600 shadow-md cursor-default scale-[1.01]';
-                    textStyle = 'text-white font-bold';
-                    letterStyle = 'text-white font-black';
-                  } else {
-                    boxStyle = 'bg-[#E3F2FD] text-slate-800 border border-[#BBDEFB] shadow-2xs cursor-default';
-                    textStyle = 'text-slate-800 font-semibold';
-                    letterStyle = 'text-blue-900 font-bold';
-                  }
-                }
-
                 return (
-                  <button
-                    type="button"
+                  <BilingualOptionRow
                     key={optKey}
+                    optKey={optKey}
+                    englishText={bilingualCurrentQ.english.options[optKey]}
+                    englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
+                    secondaryText={bilingualCurrentQ.secondary.options[optKey]}
+                    secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
+                    secondaryLang={bilingualCurrentQ.secondaryLang}
+                    isSelected={isSelected}
+                    isCorrect={isCorrect}
+                    hasAnswered={hasAnswered}
+                    revealAnswers={true}
                     disabled={hasAnswered}
+                    textStyle={optionScaledStyle}
+                    appearance={appearance}
+                    appearanceRt={appearanceRt}
                     onClick={(e) => handleSelectOption(currentQ.id, optKey, e)}
-                    className={`w-full px-5 py-4 rounded-2xl text-left transition-all duration-200 flex items-center justify-between select-none ${boxStyle}`}
-                  >
-                    <div className="flex items-center gap-3 lg:gap-4">
-                      <span className={`text-base sm:text-lg font-black ${letterStyle} shrink-0`}>
-                        {optKey})
-                      </span>
-                      <div className="flex flex-col">
-                        <span style={scaledTextStyle} className={`leading-snug text-sm sm:text-base ${textStyle}`}>
-                          <MathText text={optText} />
+                    trailingIndicator={
+                      hasAnswered && isCorrect ? (
+                        <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <Check className="w-4 h-4 stroke-[3]" />
                         </span>
-                      </div>
-                    </div>
-
-                    {hasAnswered && isCorrect && (
-                      <span className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-white flex items-center justify-center text-[#10b981] shrink-0 ml-3 shadow-md font-black">
-                        <Check className="w-4 h-4 lg:w-4.5 lg:h-4.5 stroke-[3.5]" />
-                      </span>
-                    )}
-                    {hasAnswered && isSelected && !isCorrect && (
-                      <span className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-white flex items-center justify-center text-[#ef4444] shrink-0 ml-3 shadow-md text-xs lg:text-sm font-black">
-                        ✕
-                      </span>
-                    )}
-                  </button>
+                      ) : hasAnswered && isSelected && !isCorrect ? (
+                        <span className="w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shrink-0 text-xs font-black">
+                          ✕
+                        </span>
+                      ) : undefined
+                    }
+                  />
                 );
               })}
             </div>
 
-            <div className="pt-2.5 border-t border-purple-200/60 flex items-center justify-between gap-2 flex-wrap">
+            <div className="pt-2.5 border-t border-slate-200/60 flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -2457,58 +2349,67 @@ export default function PracticeArena({
                   <span>Flag</span>
                 </button>
               </div>
-              <span className="text-xs font-semibold text-slate-500">Focus Reading Mode</span>
+              <span className="text-xs font-semibold opacity-70">Focus Reading Mode</span>
             </div>
           </div>
         );
 
         // Focus Mode Explanation Box
         const renderFocusExplanationBox = (isSplit = false) => {
-          if (!hasAnswered || !localizedExplanation) return null;
+          if (!showFocusExplanation) return null;
           return (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`bg-gradient-to-br from-[#fffdf7] via-[#fef9eb] to-[#fbf0d3] rounded-3xl border-2 border-amber-300/90 shadow-2xl p-5 sm:p-7 space-y-3.5 relative text-slate-900 ${
-                isSplit ? 'md:sticky md:top-4' : ''
+              className={`rounded-3xl border-2 shadow-2xl p-5 sm:p-6 space-y-3.5 relative overflow-hidden ${
+                isSplit ? 'lg:sticky lg:top-4' : ''
               }`}
+              style={{
+                background: appearanceRt.explanationBgResolved,
+                borderColor: colorWithAlpha(appearance.accentColor, 0.38),
+                color: appearance.explanationText,
+              }}
             >
-              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 rounded-t-3xl" />
-              
-              <div className="flex items-center justify-between border-b border-amber-200/80 pb-2.5">
+              <div
+                className="h-1.5 -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 mb-3"
+                style={{
+                  background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})`,
+                }}
+              />
+
+              <div className="flex items-center justify-between border-b border-amber-200/70 pb-2.5">
                 <div className="flex items-center gap-2.5">
                   <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center font-black shadow-md shrink-0">
                     <Check className="w-4 h-4 stroke-[3.5]" />
                   </span>
-                  <div>
-                    <span className="text-base sm:text-lg font-black text-slate-950 tracking-tight">
-                      Concept Explanation
-                    </span>
-                  </div>
+                  <span className="text-base font-black tracking-tight">
+                    Concept Explanation
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-
-
-                  <button
-                    type="button"
-                    onClick={() => setIsExplanationCollapsed(!isExplanationCollapsed)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs font-black text-slate-800 hover:text-amber-950 border border-amber-200/80 shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
-                  >
-                    <span>{isExplanationCollapsed ? 'Show' : 'Hide'}</span>
-                    {isExplanationCollapsed ? (
-                      <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
-                    ) : (
-                      <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
-                    )}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExplanationCollapsed(!isExplanationCollapsed)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs font-black text-slate-800 hover:text-amber-950 border border-amber-200/80 shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
+                >
+                  <span>{isExplanationCollapsed ? 'Show' : 'Hide'}</span>
+                  {isExplanationCollapsed ? (
+                    <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
+                  ) : (
+                    <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
+                  )}
+                </button>
               </div>
 
               {!isExplanationCollapsed && (
-                <div style={scaledTextStyle} className="text-sm sm:text-base text-slate-900 leading-relaxed font-normal pt-1 space-y-2">
-                  <MathText text={localizedExplanation} />
-                </div>
+                <BilingualExplanationBlock
+                  pair={bilingualCurrentQ}
+                  textStyle={explanationScaledStyle}
+                  appearance={appearance}
+                  appearanceRt={appearanceRt}
+                  hideHeader
+                  className="shadow-none"
+                />
               )}
             </motion.div>
           );
@@ -2549,44 +2450,12 @@ export default function PracticeArena({
                 </span>
               </div>
 
-              {/* Right: Instant Language Switcher + Background Tone Switcher + Quick Actions */}
+              {/* Right: Bilingual Pair Indicator + Background Tone Switcher + Quick Actions */}
               <div className="flex items-center gap-1 sm:gap-1.5">
-                {supportedLanguages.length > 1 && (
-                  <div className="flex items-center p-0.5 bg-black/40 rounded-xl border border-white/15 shrink-0">
-                    {supportedLanguages.map((lang) => {
-                      const isActive = practiceLanguage === lang.code;
-                      return (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          onClick={() => handleSwitchPracticeLanguage(lang.code)}
-                          className={`px-2 py-1 rounded-lg text-[10px] sm:text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-amber-500 text-slate-950 shadow-xs'
-                              : 'text-white/75 hover:text-white hover:bg-white/10'
-                          }`}
-                        >
-                          {lang.nativeName}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {practiceLanguage !== 'en' && (
-                  <button
-                    type="button"
-                    onClick={() => setIsBilingualView(!isBilingualView)}
-                    className={`px-2 py-1.5 rounded-xl text-[10px] sm:text-xs font-bold transition-all cursor-pointer border ${
-                      isBilingualView
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
-                        : 'bg-black/40 text-white/80 border-white/20 hover:text-white hover:bg-black/60'
-                    }`}
-                    title="Toggle Advanced Bilingual View (English + Regional Language)"
-                  >
-                    {isBilingualView ? 'Bilingual ON' : 'Bilingual'}
-                  </button>
-                )}
+                {/* Active Bilingual Language Pair Indicator */}
+                <div className="hidden sm:flex items-center px-2.5 py-1 rounded-xl bg-white/10 border border-white/15 shrink-0">
+                  <BilingualPairLabel pair={bilingualLangPair} compact tone="dark" />
+                </div>
 
                 {/* Background Theme Selector Swatches */}
                 <div className="hidden sm:flex items-center gap-1 p-1 bg-black/40 rounded-xl border border-white/10 mr-1" title="Change Focus Mode Background Colour">
@@ -2728,16 +2597,23 @@ export default function PracticeArena({
                     perspective: motionConfig.enable3dDepth ? 1200 : undefined,
                   }}
                 >
-                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto space-y-5">
-                    {/* Question Box & Options Box (Stably mounted) */}
-                    {renderFocusQuestionBox()}
-                    {renderFocusOptionsBox()}
-
-                    {/* Concept Explanation Box: stably rendered directly below options when answered */}
-                    {isSplitView && (
-                      renderFocusExplanationBox(false)
-                    )}
-                  </div>
+                  {isSplitView ? (
+                    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                      <div className="lg:col-span-7 space-y-5 min-w-0">
+                        {renderFocusQuestionBox()}
+                        {renderFocusOptionsBox()}
+                      </div>
+                      <div className="lg:col-span-5 min-w-0">
+                        {renderFocusExplanationBox(true)}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full max-w-4xl mx-auto space-y-5">
+                      {renderFocusQuestionBox()}
+                      {renderFocusOptionsBox()}
+                      {showFocusExplanation && renderFocusExplanationBox(false)}
+                    </div>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>

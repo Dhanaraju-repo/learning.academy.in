@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { AppConfig, Question } from '../types';
-import { Layers, CheckCircle2, PlayCircle } from 'lucide-react';
+import { Layers, CheckCircle2, PlayCircle, Crown } from 'lucide-react';
 import { motion } from 'motion/react';
+import { hasActiveAppSubscription, isFirstSubjectFree, ENTITLEMENTS_UPDATED_EVENT } from '../lib/subscriptionAccess';
 
 interface LevelSetsViewProps {
   activeApp: AppConfig;
@@ -10,6 +11,7 @@ interface LevelSetsViewProps {
   topicId?: string;
   questions: Question[];
   onSelectSet: (setId: number, setName: string, qList: Question[]) => void;
+  onOpenSubscriptionPlans?: () => void;
   title: string;
   subtitle: string;
 }
@@ -50,9 +52,26 @@ export default function LevelSetsView({
   topicId = '',
   questions,
   onSelectSet,
+  onOpenSubscriptionPlans,
   title,
   subtitle
 }: LevelSetsViewProps) {
+  const [entitlementsTick, setEntitlementsTick] = useState(0);
+
+  useEffect(() => {
+    const onUpdate = () => setEntitlementsTick((t) => t + 1);
+    window.addEventListener(ENTITLEMENTS_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(ENTITLEMENTS_UPDATED_EVENT, onUpdate);
+  }, []);
+
+  const isFirstFree = isFirstSubjectFree(activeApp, subjectId);
+  const isAdmin =
+    typeof window !== 'undefined' && localStorage.getItem('aspirant_admin_logged_in') === 'true';
+  const isPremium = useMemo(
+    () => Boolean(activeApp?.id && hasActiveAppSubscription(activeApp.id)),
+    [activeApp?.id, entitlementsTick]
+  );
+  const isSetLocked = !isFirstFree && !isPremium && !isAdmin;
   
   const relevantQuestions = useMemo(() => {
     return (questions || []).filter(q => 
@@ -146,8 +165,26 @@ export default function LevelSetsView({
           <motion.div
             key={set.id}
             whileHover={{ y: -2 }}
-            className={`relative group overflow-hidden rounded-2xl ${set.theme.bg} border-2 ${set.theme.border} p-4 transition-all shadow-sm`}
+            onClick={() => {
+              if (isSetLocked) {
+                onOpenSubscriptionPlans?.();
+              } else {
+                onSelectSet(set.id, set.name, set.questions);
+              }
+            }}
+            className={`relative group overflow-hidden rounded-2xl ${set.theme.bg} border-2 ${set.theme.border} p-4 transition-all shadow-sm cursor-pointer`}
           >
+            {isSetLocked && (
+              <div className="absolute inset-0 bg-white/90 backdrop-blur-[2px] rounded-2xl flex flex-col items-center justify-center p-2 text-center z-20">
+                <div className="h-7 w-7 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-800 mb-1 shadow-xs">
+                  <Crown className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
+                </div>
+                <span className="text-[10px] font-black tracking-tight text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300 leading-tight">
+                  Pro – Subscribe to Unlock
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className={`h-10 w-10 rounded-xl ${set.theme.iconBg} border flex items-center justify-center shrink-0 shadow-2xs`}>
@@ -163,7 +200,15 @@ export default function LevelSetsView({
               </div>
               
               <button
-                onClick={() => onSelectSet(set.id, set.name, set.questions)}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isSetLocked) {
+                    onOpenSubscriptionPlans?.();
+                  } else {
+                    onSelectSet(set.id, set.name, set.questions);
+                  }
+                }}
                 className={`px-4 py-2 rounded-xl text-xs font-black text-white transition-all shadow-md ${set.theme.btnBg} active:scale-95 shrink-0 cursor-pointer`}
               >
                 Practice

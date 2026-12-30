@@ -456,7 +456,7 @@ export function clearAllLoginSessionFlags(): void {
 }
 
 // =========================================================================
-// RECENTLY ACCESSED & FAVORITE EXAMS (DESKTOP 271-APP SWITCHER)
+// RECENTLY ACCESSED & FAVORITE EXAMS (DESKTOP 264-APP SWITCHER)
 // =========================================================================
 export function getRecentAppIds(): string[] {
   if (typeof window === 'undefined') return [];

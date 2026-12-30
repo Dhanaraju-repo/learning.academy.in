@@ -438,17 +438,6 @@ export default function StudentHome({
   };
 
   const handleStartCard = (subjectId: string) => {
-    const canAccess =
-      isAdminLoggedIn || hasSubjectAccess(activeApp, subjectId, { dbState: dbStateSnapshot });
-    if (!canAccess) {
-      if (onOpenSubscriptionPlans) {
-        onOpenSubscriptionPlans();
-      } else if (subscriptions && subscriptions.length > 0) {
-        onOpenCheckout(subscriptions[0]);
-      }
-      return;
-    }
-
     try {
       if (activeApp?.id) {
         localStorage.removeItem(`syllabus_selected_unit_id_${activeApp.id}`);
@@ -968,7 +957,7 @@ export default function StudentHome({
                     {subjectFilter === 'prelims' ? `${examPrefix} Prelims Subjects Dashboard` : `${examPrefix} Mains Subjects Dashboard`}
                   </h3>
                   <p className="text-[9.5px] sm:text-[9.5px] text-amber-100 font-semibold leading-snug mt-0.5">
-                    {filteredSubjects.length} {filteredSubjects.length === 1 ? 'Subject' : 'Subjects'} · First subject is FREE · Subscribe to unlock remaining subjects
+                    {filteredSubjects.length} {filteredSubjects.length === 1 ? 'Subject' : 'Subjects'} · First subject is completely free
                   </p>
                 </div>
               </div>
@@ -1066,7 +1055,6 @@ export default function StudentHome({
                   const totalMcqsDisplay = getSubjectMcqsDisplay(subj, totalTopics);
                   const subjStats = subjectStatsMap[subj.id] || { mcqsCount: 0, setsCount: 0, completionPct: 0 };
                   const isFirstFree = isFirstSubjectFree(activeApp, subj.id);
-                  const isUnlocked = isAdminLoggedIn || isFirstFree || isAppSubscribed;
 
                   return (
                     <motion.div
@@ -1085,19 +1073,7 @@ export default function StudentHome({
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                         />
 
-                        {!isUnlocked && (
-                          <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1.5px] flex flex-col items-center justify-center p-4 text-center z-20">
-                            <div className="h-10 w-10 rounded-xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-amber-800 mb-2 shadow-lg">
-                              <Lock className="h-5 w-5" />
-                            </div>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider bg-amber-300 text-slate-950 border border-amber-400 shadow-md whitespace-nowrap">
-                              <Crown className="h-3.5 w-3.5" />
-                              <span>PRO • SUBSCRIBE TO UNLOCK</span>
-                            </span>
-                          </div>
-                        )}
-
-                        {/* Top Bar: PRELIMS/MAINS + Free/Locked Badge & Total MCQ Badge */}
+                        {/* Top Bar: PRELIMS/MAINS + Free Subject Badge & Total MCQ Badge */}
                         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 z-30">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`px-3 py-1 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider shadow-md border ${cardTheme.badgeBgClass} flex items-center gap-1.5 whitespace-nowrap`}>
@@ -1214,7 +1190,7 @@ export default function StudentHome({
             <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 my-auto">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/25 border border-white/40 text-amber-100 text-[10px] font-black uppercase tracking-wider">
-                  <span>⚡</span> Premium Feature • Updated Daily
+                  <span>✨</span> Free Access • Updated Daily
                 </div>
                 <h3 className="text-xl sm:text-2xl font-black text-white group-hover:underline">
                   Current Affairs Center

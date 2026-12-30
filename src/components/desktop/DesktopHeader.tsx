@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   X,
   Lock,
+  Menu,
 } from 'lucide-react';
 import { AppConfig } from '../../types';
 import BackButton from '../ui/BackButton';
@@ -38,6 +39,8 @@ interface DesktopHeaderProps {
   currentView: string;
   onSelectView: (view: any) => void;
   onBack?: () => void;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
   selectedLanguage: string;
   onLanguageChange: (lang: string) => void;
   onOpenPracticeAppearance: () => void;
@@ -59,6 +62,8 @@ export default function DesktopHeader({
   currentView,
   onSelectView,
   onBack,
+  isSidebarOpen = false,
+  onToggleSidebar,
   selectedLanguage,
   onLanguageChange,
   onOpenPracticeAppearance,
@@ -162,7 +167,7 @@ export default function DesktopHeader({
     'apps-hub': `All ${apps.length} Examination Applications`,
     'home': 'Dashboard & Syllabus Subjects',
     'syllabus': 'Subjects, Units & Topics',
-    'mock-tests': 'My Custom Mock Tests & History',
+    'mock-tests': 'Available Mock Tests',
     'current-affairs': 'Current Affairs Studio & Magazine',
     'performance': 'Analytics & Performance Heatmap',
     'bookmarks': 'Saved Bookmarks & Quiz',
@@ -174,8 +179,25 @@ export default function DesktopHeader({
 
   return (
     <header className="h-16 px-3 sm:px-6 bg-gradient-to-r from-[#F5F3FF] via-[#EEF4FF] to-[#F1FAF6] border-b border-indigo-200/80 sticky top-0 z-20 flex items-center justify-between gap-2.5 sm:gap-4 select-none shadow-xs">
-      {/* Left Area: Top-Left Back Button (when not on root home entry), App Switcher & Breadcrumb */}
+      {/* Left Area: Hamburger Menu Toggle, Top-Left Back Button (when not on root home entry), App Switcher & Breadcrumb */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={isSidebarOpen}
+            aria-controls="side-navigation-drawer"
+            title={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-2xs ${
+              isSidebarOpen
+                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 border-transparent text-white shadow-sm'
+                : 'bg-white hover:bg-indigo-50 border-indigo-200/90 text-slate-800 hover:text-indigo-700'
+            }`}
+          >
+            {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        )}
         {showTopLeftBack && onBack && (
           <BackButton
             onClick={onBack}
@@ -190,7 +212,7 @@ export default function DesktopHeader({
             type="button"
             onClick={() => setIsAppDropdownOpen(!isAppDropdownOpen)}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200/90 shadow-2xs text-slate-800 text-xs font-bold transition-all cursor-pointer"
-            title="Switch Target Examination App (All 271 Apps)"
+            title="Switch Target Examination App (All 264 Apps)"
           >
             <div
               className="w-5 h-5 rounded-md flex items-center justify-center font-black text-[10px] text-white shrink-0"
@@ -211,7 +233,7 @@ export default function DesktopHeader({
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           </button>
 
-          {/* Searchable 271-App Switcher Popover */}
+          {/* Searchable 264-App Switcher Popover */}
           {isAppDropdownOpen && (
             <>
               <div
@@ -432,7 +454,7 @@ export default function DesktopHeader({
           )}
         </div>
 
-        {/* Direct 271 Apps Marketplace Shortcut */}
+        {/* Direct 264 Apps Marketplace Shortcut */}
         <button
           type="button"
           onClick={() => onSelectView('apps-hub')}
@@ -441,7 +463,7 @@ export default function DesktopHeader({
               ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white border-transparent shadow-sm'
               : 'bg-white/90 hover:bg-indigo-50 border-indigo-200/80 text-indigo-900'
           }`}
-          title="Explore all 271 Educational Applications"
+          title="Explore all 264 Educational Applications"
         >
           <LayoutGrid className="w-3.5 h-3.5" />
           <span>{apps.length} Apps</span>

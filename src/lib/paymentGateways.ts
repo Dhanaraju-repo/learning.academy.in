@@ -7,7 +7,6 @@ import {
 export const DEFAULT_GATEWAY_RULE: PaymentGatewayAppRule = {
   razorpay: true,
   cashfree: true,
-  google_play: true,
 };
 
 export const DEFAULT_PAYMENT_GATEWAY_CONFIG: PaymentGatewayConfig = {
@@ -35,10 +34,6 @@ export function normalizePaymentGatewayConfig(
         typeof config.defaults?.cashfree === 'boolean'
           ? config.defaults.cashfree
           : true,
-      google_play:
-        typeof config.defaults?.google_play === 'boolean'
-          ? config.defaults.google_play
-          : true,
     },
     appOverrides:
       config.appOverrides && typeof config.appOverrides === 'object'
@@ -49,7 +44,7 @@ export function normalizePaymentGatewayConfig(
 }
 
 /**
- * Resolves the effective enabled/disabled state for all 3 payment gateways
+ * Resolves the effective enabled/disabled state for all payment gateways
  * for a given appId (app-specific override takes precedence over global default).
  */
 export function resolveAppPaymentGateways(
@@ -68,10 +63,6 @@ export function resolveAppPaymentGateways(
       typeof override?.cashfree === 'boolean'
         ? override.cashfree
         : norm.defaults.cashfree,
-    google_play:
-      typeof override?.google_play === 'boolean'
-        ? override.google_play
-        : norm.defaults.google_play,
   };
 }
 
@@ -83,7 +74,6 @@ export function getEnabledGatewaysForApp(
   const list: PaymentGatewayId[] = [];
   if (rule.razorpay) list.push('razorpay');
   if (rule.cashfree) list.push('cashfree');
-  if (rule.google_play) list.push('google_play');
   return list;
 }
 
@@ -110,14 +100,12 @@ export function applyGatewayScopeUpdate(
   if (scope === 'all') {
     if (typeof patch.razorpay === 'boolean') nextDefaults.razorpay = patch.razorpay;
     if (typeof patch.cashfree === 'boolean') nextDefaults.cashfree = patch.cashfree;
-    if (typeof patch.google_play === 'boolean') nextDefaults.google_play = patch.google_play;
 
     // Remove overridden keys that were updated globally so ALL apps reflect the global change immediately
     Object.keys(nextOverrides).forEach((appId) => {
       const ov = { ...nextOverrides[appId] };
       if (typeof patch.razorpay === 'boolean') delete ov.razorpay;
       if (typeof patch.cashfree === 'boolean') delete ov.cashfree;
-      if (typeof patch.google_play === 'boolean') delete ov.google_play;
       if (Object.keys(ov).length === 0) {
         delete nextOverrides[appId];
       } else {
@@ -133,7 +121,6 @@ export function applyGatewayScopeUpdate(
       // Clean up keys that match global defaults to keep state tidy
       if (merged.razorpay === nextDefaults.razorpay) delete merged.razorpay;
       if (merged.cashfree === nextDefaults.cashfree) delete merged.cashfree;
-      if (merged.google_play === nextDefaults.google_play) delete merged.google_play;
 
       if (Object.keys(merged).length === 0) {
         delete nextOverrides[appId];

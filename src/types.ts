@@ -57,6 +57,16 @@ export interface TopicTheoryTable {
   rows: string[][];
 }
 
+export interface LocalizedTopicTheory {
+  language?: string;
+  theoryTitle?: string;
+  theorySummary?: string;
+  theoryContent?: string;
+  theoryTables?: TopicTheoryTable[];
+  keyTakeaways?: string[];
+  theoryImageUrl?: string;
+}
+
 export interface Topic {
   id: string;
   name: string;
@@ -70,8 +80,11 @@ export interface Topic {
   theoryContent?: string; // Rich text / markdown formatted theory notes
   theoryTitle?: string;
   theorySummary?: string;
+  theoryImageUrl?: string; // Optional diagram or image for theory notes
   theoryTables?: TopicTheoryTable[]; // Structured tables for comparisons, articles, timelines
   keyTakeaways?: string[]; // Quick bullet memory hooks
+  theoryLanguage?: string; // Primary language of top-level theory fields (defaults to 'en')
+  theoryTranslations?: Record<string, LocalizedTopicTheory>; // Language-keyed translated theory content
 }
 
 export interface LocalizedMcqContent {
@@ -259,17 +272,20 @@ export interface Poster {
 
 export interface SubscriptionPackage {
   id: string;
-  appId: string; // App-specific plans
+  appId: string; // Strictly scoped independent app ID (never shared 'all')
   name: string;
+  description?: string;
   price: number; 
   originalPrice?: number;
   savings?: number;
   effectiveMonthly?: number;
   duration?: string;
+  durationHours?: number;
   currency?: string; // e.g. 'INR', 'USD', 'EUR', 'GBP'
   currencySymbol: string;
   billingCycle: 'monthly' | 'quarterly' | 'half-yearly' | 'yearly' | 'lifetime' | 'custom' | '24 Hours';
   durationDays?: number; // For custom duration
+  updatedAt?: string;
   features: string[];
   isPopular?: boolean;
   startDate: string;
@@ -314,7 +330,7 @@ export interface PaymentHistoryItem {
   amount: number;
   currencySymbol: string;
   status: 'success' | 'failed' | 'pending';
-  method: string; // e.g. "Google Play", "Card", "UPI"
+  method: string; // e.g. "Razorpay", "Cashfree", "Card", "UPI"
   invoiceUrl?: string;
   orderId?: string;
   transactionId?: string;
@@ -417,7 +433,7 @@ export interface SubscriptionRecord {
   startDate: string;
   expiryDate: string;
   status: 'active' | 'expired' | 'cancelled';
-  source: 'razorpay' | 'trial' | 'admin' | 'gplay' | 'apple';
+  source: 'razorpay' | 'trial' | 'admin' | 'apple';
   amount: number;
   currency: string;
   orderId?: string;
@@ -644,17 +660,36 @@ export interface BookmarkItem {
   updatedAt?: string;
 }
 
-export type PaymentGatewayId = 'razorpay' | 'cashfree' | 'google_play';
+export type PaymentGatewayId = 'razorpay' | 'cashfree';
 
 export interface PaymentGatewayAppRule {
   razorpay: boolean;
   cashfree: boolean;
-  google_play: boolean;
 }
 
 export interface PaymentGatewayConfig {
   defaults: PaymentGatewayAppRule;
   appOverrides: Record<string, Partial<PaymentGatewayAppRule>>;
+  updatedAt?: string;
+}
+
+export type MockTestCategoryKey =
+  | 'subject_wise'
+  | 'unit_wise'
+  | 'topic_wise'
+  | 'full_length';
+
+export interface MockTestAvailabilityRule {
+  enabled: boolean; // Master Enable/Disable for Available Mock Tests in an exam app
+  subject_wise: boolean;
+  unit_wise: boolean;
+  topic_wise: boolean;
+  full_length: boolean;
+}
+
+export interface MockTestAvailabilityConfig {
+  defaults: MockTestAvailabilityRule;
+  appOverrides: Record<string, Partial<MockTestAvailabilityRule>>;
   updatedAt?: string;
 }
 
@@ -698,6 +733,7 @@ export interface AppState {
   subscriptions: SubscriptionPackage[];
   coupons: CouponCode[];
   paymentGatewayConfig?: PaymentGatewayConfig;
+  mockTestAvailabilityConfig?: MockTestAvailabilityConfig;
   notifications?: NotificationItem[];
   purchases?: SubscriptionPurchase[];
   paymentHistory?: PaymentHistoryItem[];

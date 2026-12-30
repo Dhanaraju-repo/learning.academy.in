@@ -48,6 +48,10 @@ import MockTestQuestionSourcePicker, {
   QuestionSourceSelection,
   CountMaps,
 } from './MockTestQuestionSourcePicker';
+import {
+  hasActiveAppSubscription,
+  ENTITLEMENTS_UPDATED_EVENT,
+} from '../lib/subscriptionAccess';
 
 interface MockTestGeneratorProps {
   onClose: () => void;
@@ -59,6 +63,8 @@ interface MockTestGeneratorProps {
   userId?: string;
   onTestCreated?: (newTest: MockTest, startImmediately?: boolean) => void;
   isDesktopMode?: boolean;
+  dbState?: any;
+  onOpenSubscriptionPlans?: () => void;
 }
 
 interface CustomSectionDraft {
@@ -289,9 +295,35 @@ export default function MockTestGenerator({
   userId = 'user-guest',
   onTestCreated,
   isDesktopMode = false,
+  dbState,
+  onOpenSubscriptionPlans,
 }: MockTestGeneratorProps) {
   const appId = activeApp?.id || '';
   const layoutStorageKey = `mock_test_section_layout_${appId || 'default'}`;
+
+  const [entitlementsTick, setEntitlementsTick] = useState(0);
+  useEffect(() => {
+    const onUpdate = () => setEntitlementsTick((t) => t + 1);
+    window.addEventListener(ENTITLEMENTS_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(ENTITLEMENTS_UPDATED_EVENT, onUpdate);
+  }, []);
+
+  const isAdminLoggedIn =
+    typeof window !== 'undefined' && localStorage.getItem('aspirant_admin_logged_in') === 'true';
+  const isAppSubscribed = useMemo(
+    () =>
+      Boolean(
+        appId && hasActiveAppSubscription(appId, { dbState, userId, userEmail })
+      ),
+    [appId, dbState, userId, userEmail, entitlementsTick]
+  );
+  const firstFreeSubjectId = activeApp?.syllabus?.[0]?.id || '';
+  const accessibleQuestions = useMemo(() => {
+    if (isAdminLoggedIn || isAppSubscribed || !firstFreeSubjectId) return questions;
+    return (questions || []).filter(
+      (q) => !q || !q.subjectId || q.subjectId === firstFreeSubjectId
+    );
+  }, [questions, isAdminLoggedIn, isAppSubscribed, firstFreeSubjectId]);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [genError, setGenError] = useState<string | null>(null);
@@ -460,14 +492,14 @@ export default function MockTestGenerator({
   const sectionsAvailability = useMemo(() => {
     if (!useCustomSections || builtSectionsConfig.length === 0) return null;
     return calculateAllSectionsAvailability(
-      questions,
+      accessibleQuestions,
       currentAffairs,
       appId,
       builtSectionsConfig,
       examStage,
       difficulty
     );
-  }, [useCustomSections, builtSectionsConfig, questions, currentAffairs, appId, examStage, difficulty]);
+  }, [useCustomSections, builtSectionsConfig, accessibleQuestions, currentAffairs, appId, examStage, difficulty]);
 
   // Live availability for Standard Mode (and unified pool summary)
   const mainSubjectConfigs = useMemo(
@@ -497,9 +529,9 @@ export default function MockTestGenerator({
           },
     };
 
-    return calculateAvailableQuestionPool(questions, currentAffairs, appId, currentConfig);
+    return calculateAvailableQuestionPool(accessibleQuestions, currentAffairs, appId, currentConfig);
   }, [
-    questions,
+    accessibleQuestions,
     currentAffairs,
     appId,
     examStage,
@@ -823,7 +855,7 @@ export default function MockTestGenerator({
         negativeMarks,
       };
 
-      const result = generateMockTestQuestions(questions, currentAffairs, appId, config);
+      const result = generateMockTestQuestions(accessibleQuestions, currentAffairs, appId, config);
 
       if (result.error) {
         setGenError(result.error);
@@ -1910,6 +1942,10 @@ export default function MockTestGenerator({
                               selection={sec.sources}
                               targetQuestionCount={sec.questionCount}
                               defaultTab={sec.defaultTab}
+                              firstFreeSubjectId={firstFreeSubjectId}
+                              isAppSubscribed={isAppSubscribed}
+                              isAdminLoggedIn={isAdminLoggedIn}
+                              onOpenSubscriptionPlans={onOpenSubscriptionPlans}
                               compact
                               onChange={(nextSources) =>
                                 handleUpdateSection(sec.id, (prev) => ({
@@ -1961,6 +1997,10 @@ export default function MockTestGenerator({
                   appId={appId}
                   selection={mainSources}
                   targetQuestionCount={totalQuestions}
+                  firstFreeSubjectId={firstFreeSubjectId}
+                  isAppSubscribed={isAppSubscribed}
+                  isAdminLoggedIn={isAdminLoggedIn}
+                  onOpenSubscriptionPlans={onOpenSubscriptionPlans}
                   onChange={setMainSources}
                 />
               </div>

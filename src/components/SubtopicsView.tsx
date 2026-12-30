@@ -8,6 +8,12 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { getCuratedTopicImage, SmartCardImage } from '../lib/subjectVisuals';
 import { hasActiveAppSubscription, isFirstSubjectFree, ENTITLEMENTS_UPDATED_EVENT } from '../lib/subscriptionAccess';
 import BackButton from './ui/BackButton';
+import { getBilingualTheoryPair } from '../lib/examLanguages';
+import {
+  BilingualMissingNotice,
+  BilingualPairLabel,
+  BilingualTheoryContent,
+} from './BilingualPanel';
 
 export interface SubtopicsViewProps {
   activeApp: AppConfig;
@@ -527,57 +533,101 @@ export default function SubtopicsView({
 
         {/* 3. CONTENT SECTION: THEORY, SETS OR SUBTOPICS VIEW */}
         <AnimatePresence mode="wait">
-          {activeTab === 'theory' ? (
-            <motion.div
-              key="theory-view-content"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-              className="bg-white rounded-3xl p-5 sm:p-8 border border-stone-200/80 shadow-xs space-y-6 text-stone-800"
-            >
-              {/* Theory Header */}
-              <div className="space-y-2 border-b border-stone-100 pb-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-800 border border-amber-400/40">
-                    📖 Verified Study Notes
-                  </span>
-                  <span className="px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-700">
-                    {activeApp.name}
-                  </span>
+          {activeTab === 'theory' ? (() => {
+            const theoryPair = getBilingualTheoryPair(topic, activeApp);
+            return (
+              <motion.div
+                key="theory-view-content"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.18 }}
+                className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-slate-200 shadow-xs space-y-6 text-slate-900"
+              >
+                {/* Clean Bilingual Theory Header */}
+                <div className="space-y-3 border-b border-slate-100 pb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
+                    <span>{activeApp.name} · Study Notes</span>
+                    <BilingualPairLabel
+                      pair={{
+                        primary: theoryPair.primaryLang,
+                        secondary: theoryPair.secondaryLang,
+                        label: `${theoryPair.primaryLang.name} + ${theoryPair.secondaryLang.nativeName}`,
+                      }}
+                    />
+                  </div>
+                  <div className="rounded-2xl border border-slate-300 overflow-hidden bg-white">
+                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-300">
+                      <div className="p-4 sm:p-5 bg-white">
+                        <div className="text-[11px] font-semibold text-slate-500 mb-1">
+                          {theoryPair.primaryLang.name}
+                        </div>
+                        {theoryPair.english.title ? (
+                          <h3 className="text-lg sm:text-xl font-bold text-slate-950 leading-snug">
+                            {theoryPair.english.title}
+                          </h3>
+                        ) : (
+                          <BilingualMissingNotice
+                            language={theoryPair.primaryLang}
+                            itemLabel="title"
+                            compact
+                          />
+                        )}
+                      </div>
+                      <div className="p-4 sm:p-5 bg-[#F7F9FC]">
+                        <div className="text-[11px] font-semibold text-indigo-800 mb-1">
+                          {theoryPair.secondaryLang.nativeName} · {theoryPair.secondaryLang.name}
+                        </div>
+                        {theoryPair.secondary.title ? (
+                          <h3 className="text-lg sm:text-xl font-bold text-slate-950 leading-[1.48]">
+                            {theoryPair.secondary.title}
+                          </h3>
+                        ) : (
+                          <BilingualMissingNotice
+                            language={theoryPair.secondaryLang}
+                            itemLabel="title"
+                            compact
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-black text-stone-900">
-                  {topic.theoryTitle || topic.name}
-                </h3>
-                {topic.theorySummary && (
-                  <p className="text-xs sm:text-sm text-stone-600 bg-amber-50/50 p-3.5 rounded-2xl border border-amber-200/60 leading-relaxed italic">
-                    💡 <strong className="font-bold">Exam Focus:</strong> {topic.theorySummary}
-                  </p>
-                )}
-              </div>
 
-              {/* Formatted Content Body */}
-              <div className="text-xs sm:text-sm leading-relaxed whitespace-pre-line text-stone-700 font-sans">
-                {topic.theoryContent || (
-                  <p className="italic text-stone-400">Comprehensive syllabus study material ready for practice.</p>
-                )}
-              </div>
+                {/* Aligned Bilingual Theory Body */}
+                <BilingualTheoryContent
+                  englishContent={theoryPair.english.content}
+                  secondaryContent={theoryPair.secondary.content}
+                  englishTables={theoryPair.english.tables}
+                  secondaryTables={theoryPair.secondary.tables}
+                  englishTakeaways={theoryPair.english.keyTakeaways}
+                  secondaryTakeaways={theoryPair.secondary.keyTakeaways}
+                  englishSummary={theoryPair.english.summary}
+                  secondarySummary={theoryPair.secondary.summary}
+                  englishImageUrl={theoryPair.english.imageUrl}
+                  secondaryImageUrl={theoryPair.secondary.imageUrl}
+                  primaryLang={theoryPair.primaryLang}
+                  secondaryLang={theoryPair.secondaryLang}
+                  englishAvailable={theoryPair.english.isAvailable}
+                  secondaryAvailable={theoryPair.secondary.isAvailable}
+                />
 
-              {/* Jump to Sets button */}
-              {topic.hasPractice !== false && (
-                <div className="pt-4 border-t border-stone-100 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('sets')}
-                    className="px-5 py-2.5 bg-[#FF9800] hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs shadow-xs flex items-center gap-2 cursor-pointer"
-                  >
-                    <Zap className="h-4 w-4" />
-                    <span>Practice MCQs for this Topic ➔</span>
-                  </button>
-                </div>
-              )}
-            </motion.div>
-          ) : activeTab === 'sets' ? (
+                {/* Jump to Sets button */}
+                {topic.hasPractice !== false && (
+                  <div className="pt-4 border-t border-slate-100 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('sets')}
+                      className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-xs flex items-center gap-2 cursor-pointer"
+                    >
+                      <Zap className="h-4 w-4" />
+                      <span>Practice MCQs for this Topic</span>
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            );
+          })() : activeTab === 'sets' ? (
             <motion.div
               key="sets-view-list"
               initial={{ opacity: 0, y: 10 }}
@@ -616,8 +666,8 @@ export default function SubtopicsView({
                           <div className="h-7 w-7 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-800 mb-1 shadow-xs">
                             <Crown className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
                           </div>
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
-                            🔒 Locked
+                          <span className="text-[9px] sm:text-[10px] font-black tracking-tight text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300 leading-tight">
+                            Pro – Subscribe to Unlock
                           </span>
                         </div>
                       )}
@@ -745,8 +795,8 @@ export default function SubtopicsView({
                           <div className="h-7 w-7 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-800 mb-0.5 shadow-xs">
                             <Crown className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
                           </div>
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
-                            🔒 Locked
+                          <span className="text-[9px] sm:text-[10px] font-black tracking-tight text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300 leading-tight">
+                            Pro – Subscribe to Unlock
                           </span>
                         </div>
                       )}

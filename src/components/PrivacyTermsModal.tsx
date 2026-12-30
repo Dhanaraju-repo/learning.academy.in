@@ -37,7 +37,7 @@ export const PrivacyTermsModal: React.FC<PrivacyTermsModalProps> = ({ isOpen, on
             </div>
             <div>
               <h2 className="text-lg font-black text-[#2C2013] font-serif">Privacy Policy & Terms of Service</h2>
-              <p className="text-xs text-[#6E5A48] font-medium">Google Play Store & Apple App Store Compliant</p>
+              <p className="text-xs text-[#6E5A48] font-medium">Razorpay &amp; Cashfree Payment Gateway Compliant</p>
             </div>
           </div>
           <button
@@ -53,9 +53,9 @@ export const PrivacyTermsModal: React.FC<PrivacyTermsModalProps> = ({ isOpen, on
           <section className="bg-[#FDF8EC] p-4 rounded-2xl border border-[#E5CE9C] flex items-start gap-3">
             <CheckCircle2 className="h-5 w-5 text-[#B8860B] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-bold text-[#2C2013] text-sm">Play Store & Gateway Verified Policy</h3>
+              <h3 className="font-bold text-[#2C2013] text-sm">Payment Gateway Verified Policy</h3>
               <p className="text-xs text-[#594324] mt-0.5">
-                This document meets all requirements specified by Google Play Console, Apple App Store, and Razorpay compliance guidelines for educational and testing apps.
+                This document meets all compliance guidelines for educational and testing platforms using Razorpay and Cashfree payment gateways.
               </p>
             </div>
           </section>

@@ -141,9 +141,9 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#FFF8E7] via-white to-[#DCEBFF]/40 text-[#1E1B4B] p-2.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-5 font-sans">
+    <div className="min-h-screen lg:min-h-0 lg:h-[calc(100vh-6rem)] lg:overflow-hidden bg-gradient-to-b from-[#FFF8E7] via-white to-[#DCEBFF]/40 text-[#1E1B4B] p-2.5 sm:p-5 lg:p-3 font-sans flex flex-col gap-3 sm:gap-4">
       {/* Top Header & Actions */}
-      <div className="flex items-center justify-between gap-2 border-b border-amber-300 pb-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-amber-300 pb-2.5 shrink-0">
         <BackButton
           onClick={onBack}
           label="Back"
@@ -160,9 +160,13 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
         </button>
       </div>
 
+      {/* Responsive Two-Panel Body */}
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-5 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+        {/* LEFT PANEL — Statistics (stationary on desktop, independently visible) */}
+        <aside className="w-full lg:w-[400px] xl:w-[440px] lg:shrink-0 lg:h-full lg:overflow-y-auto custom-scrollbar space-y-3 sm:space-y-4 lg:pr-1 lg:pb-4">
       {/* Hero Performance Overview Header */}
       <div className="bg-gradient-to-r from-[#FFF1CC] via-[#FFF8E7] to-[#DCEBFF] border border-amber-300 rounded-xl sm:rounded-2xl p-3 sm:p-5 shadow-md space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-amber-300/80 pb-3">
+        <div className="flex flex-col gap-3 border-b border-amber-300/80 pb-3">
           <div className="space-y-0.5 min-w-0">
             <span className="text-[10px] font-black text-indigo-800 uppercase tracking-wider flex items-center gap-1">
               <Trophy className="w-3.5 h-3.5 text-amber-600" />
@@ -194,7 +198,7 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
         </div>
 
         {/* 4 Stat Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 sm:gap-3">
           <div className="bg-white/95 border border-sky-300 p-2.5 sm:p-3.5 rounded-xl space-y-0.5 shadow-2xs">
             <div className="text-[11px] text-slate-600 font-bold flex items-center gap-1">
               <Target className="w-3 h-3 text-indigo-600" />
@@ -288,9 +292,11 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
         </div>
       )}
 
-      {/* Solutions & Explanations Section */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        </aside>
+
+      {/* RIGHT PANEL — Answer Summary (independently vertically scrollable on desktop) */}
+      <section className="w-full lg:flex-1 lg:min-w-0 lg:h-full lg:overflow-y-auto custom-scrollbar space-y-3 lg:pr-1.5 lg:pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 lg:sticky lg:top-0 lg:z-10 lg:bg-[#FFFBF0]/95 lg:backdrop-blur-sm lg:py-1.5 lg:border-b lg:border-amber-200/80">
           <h3 className="text-sm sm:text-base font-black text-[#1E1B4B] flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-amber-600" />
             <span>Detailed Solutions</span>
@@ -426,11 +432,23 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
                             <div className="flex-1 leading-snug">
                               <MathText text={optText} />
                             </div>
-                            {isCorrectOption && (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            {isCorrectOption && isUserOption && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 shrink-0">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>Yours · Correct</span>
+                              </span>
+                            )}
+                            {isCorrectOption && !isUserOption && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 shrink-0">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>Correct</span>
+                              </span>
                             )}
                             {isUserOption && !isCorrectOption && (
-                              <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 shrink-0">
+                                <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                <span>Your Answer</span>
+                              </span>
                             )}
                           </div>
                         );
@@ -454,6 +472,7 @@ export const MockTestResultView: React.FC<MockTestResultViewProps> = ({
             );
           })}
         </div>
+      </section>
       </div>
     </div>
   );

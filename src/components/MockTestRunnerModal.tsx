@@ -1,20 +1,31 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { MockTest, Question, MockTestAttempt, AppConfig } from '../types';
-import { 
-  X, Clock, Award, CheckCircle, AlertCircle, HelpCircle, 
-  ChevronLeft, ChevronRight, Check, RotateCcw, Eye, EyeOff, 
-  BarChart3, ShieldCheck, Play, ArrowLeft, Bookmark, BookmarkCheck, Zap, Languages
+import React, { useState, useEffect, useMemo } from 'react';
+import { MockTest, Question, MockTestAttempt, AppConfig, BookmarkItem } from '../types';
+import {
+  Clock, CheckCircle, AlertCircle, Check,
+  ChevronLeft, ChevronRight, XCircle,
+  BarChart3, BookOpen, Bookmark, BookmarkCheck, Zap, Trophy
 } from 'lucide-react';
 import { isBookmarked, toggleBookmarkMCQ, fetchBookmarks } from '../services/bookmarkService';
-import { BookmarkItem } from '../types';
-import { motion, AnimatePresence } from 'motion/react';
-import MathText from './MathText';
 import { saveMockAttemptToFirestore as saveMockTestAttemptToFirestore } from '../services/mockTestService';
 import { recordLeaderboardActivity } from '../services/leaderboardService';
 import { useMcqFontSize } from '../lib/mcqFontStore';
 import { McqFontControls } from './McqFontControls';
-import { useMcqAppearance } from '../lib/mcqAppearanceStore';
-import { getExamLanguageInfo, getLocalizedMcq, getSupportedLanguagesForApp } from '../lib/examLanguages';
+import {
+  useMcqAppearance,
+  getAppearanceRuntimeStyles,
+  colorWithAlpha,
+  isAppearanceColorDark,
+} from '../lib/mcqAppearanceStore';
+import {
+  getBilingualMcqPair,
+  resolveBilingualLanguagePair,
+} from '../lib/examLanguages';
+import {
+  BilingualExplanationBlock,
+  BilingualOptionRow,
+  BilingualPairLabel,
+  BilingualQuestionStem,
+} from './BilingualPanel';
 import BackButton from './ui/BackButton';
 import { registerBackLayer } from '../lib/backNavigation';
 
@@ -50,25 +61,45 @@ export default function MockTestRunnerModal({
   onLanguageChange,
 }: MockTestRunnerModalProps) {
   const { scaledTextStyle } = useMcqFontSize();
+  const { settings: appearance, hasCustomTheme } = useMcqAppearance();
+  const appearanceRt = useMemo(() => getAppearanceRuntimeStyles(appearance), [appearance]);
+  const basePx = scaledTextStyle.fontSize
+    ? Number(String(scaledTextStyle.fontSize).replace('px', '')) || 15
+    : 15;
+  const resolvedAppearanceFont =
+    appearance.mcqFontFamily !== 'inherit' && appearanceRt.fontFamilyCSS
+      ? appearanceRt.fontFamilyCSS
+      : undefined;
+
+  const questionTextStyle = useMemo<React.CSSProperties>(
+    () => ({
+      ...scaledTextStyle,
+      fontSize: `${basePx * (appearance.questionFontScale || 1)}px`,
+      ...(resolvedAppearanceFont ? { fontFamily: resolvedAppearanceFont } : {}),
+    }),
+    [scaledTextStyle, basePx, appearance.questionFontScale, resolvedAppearanceFont]
+  );
+
+  const optionTextStyle = useMemo<React.CSSProperties>(
+    () => ({
+      ...scaledTextStyle,
+      fontSize: `${basePx * (appearance.optionFontScale || 1)}px`,
+      ...(resolvedAppearanceFont ? { fontFamily: resolvedAppearanceFont } : {}),
+    }),
+    [scaledTextStyle, basePx, appearance.optionFontScale, resolvedAppearanceFont]
+  );
+
+  const explanationTextStyle = useMemo<React.CSSProperties>(
+    () => ({
+      ...scaledTextStyle,
+      fontSize: `${basePx * (appearance.explanationFontScale || 1)}px`,
+      ...(resolvedAppearanceFont ? { fontFamily: resolvedAppearanceFont } : {}),
+    }),
+    [scaledTextStyle, basePx, appearance.explanationFontScale, resolvedAppearanceFont]
+  );
+
   const mockTest = propMockTest || propTest!;
   const handleFinish = onFinish || onAttemptCompleted;
-  const supportedLanguages = React.useMemo(() => getSupportedLanguagesForApp(activeApp), [activeApp]);
-  const [activeLang, setActiveLang] = useState<string>(() => {
-    const codes = getSupportedLanguagesForApp(activeApp).map((l) => l.code);
-    return selectedLanguage && codes.includes(selectedLanguage.toLowerCase()) ? selectedLanguage.toLowerCase() : codes[0] || 'en';
-  });
-
-  useEffect(() => {
-    const codes = supportedLanguages.map((l) => l.code);
-    const norm = (selectedLanguage || 'en').toLowerCase();
-    if (codes.includes(norm)) setActiveLang(norm);
-  }, [selectedLanguage, supportedLanguages]);
-
-  const handleSwitchLanguage = (code: string) => {
-    const clean = code.toLowerCase();
-    setActiveLang(clean);
-    onLanguageChange?.(clean);
-  };
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [markedForReview, setMarkedForReview] = useState<Record<string, boolean>>({});
@@ -98,16 +129,18 @@ export default function MockTestRunnerModal({
   // Timer state
   const durationSecs = (mockTest?.durationMinutes || 30) * 60;
   const [timeLeftSecs, setTimeLeftSecs] = useState<number>(durationSecs);
-  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [isPaused] = useState<boolean>(false);
   const [timeSpentSeconds, setTimeSpentSeconds] = useState<number>(0);
 
-  // Status: 'running' | 'submitting' | 'result'
+  // Status: 'running' | 'confirm_submit' | 'result'
   const [testState, setTestState] = useState<'running' | 'confirm_submit' | 'result'>('running');
   const [completedAttempt, setCompletedAttempt] = useState<MockTestAttempt | null>(null);
+  const [resultFilter, setResultFilter] = useState<'all' | 'correct' | 'wrong' | 'skipped'>('all');
 
+  const bilingualLangPair = useMemo(() => resolveBilingualLanguagePair(activeApp), [activeApp]);
   const questions: Question[] = mockTest?.questions || [];
   const currentQ = questions[currentIdx];
-  const localizedCurrentQ = React.useMemo(() => getLocalizedMcq(currentQ, activeLang), [currentQ, activeLang]);
+  const bilingualCurrentQ = useMemo(() => getBilingualMcqPair(currentQ, activeApp), [currentQ, activeApp]);
 
   // Derive custom examination sections when questions carry section tags
   const sectionGroups = React.useMemo(() => {
@@ -344,28 +377,9 @@ export default function MockTestRunnerModal({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {supportedLanguages.length > 1 && (
-            <div className="flex items-center p-0.5 rounded-lg bg-white border border-amber-300 shadow-2xs shrink-0">
-              <Languages className="w-3 h-3 ml-1 mr-0.5 text-indigo-600 hidden sm:block shrink-0" />
-              {supportedLanguages.map((lang) => {
-                const isActive = activeLang === lang.code;
-                return (
-                  <button
-                    key={lang.code}
-                    type="button"
-                    onClick={() => handleSwitchLanguage(lang.code)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-2xs'
-                        : 'text-[#1E1B4B] hover:bg-[#FFF8E7]'
-                    }`}
-                  >
-                    {lang.nativeName}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="hidden sm:flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-2xs shrink-0">
+            <BilingualPairLabel pair={bilingualLangPair} compact />
+          </div>
 
           {/* Live Timer Badge */}
           {testState === 'running' && (
@@ -425,7 +439,7 @@ export default function MockTestRunnerModal({
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
           
           {/* Question Display Area */}
-          <div className="flex-1 overflow-y-auto p-2.5 sm:p-6 space-y-3 sm:space-y-4 max-w-4xl mx-auto w-full">
+          <div className="flex-1 overflow-y-auto p-2.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 max-w-[1440px] mx-auto w-full">
             
             {/* Question Header Status */}
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] sm:text-xs font-bold text-slate-700 border-b border-amber-200 pb-2">
@@ -469,45 +483,39 @@ export default function MockTestRunnerModal({
               </div>
             </div>
 
-            {/* Question Text */}
-            <div className="p-3 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#FFF8E7] via-white to-[#DCEBFF]/40 border border-amber-300 shadow-sm space-y-2">
-              <div className="text-sm sm:text-base lg:text-lg font-bold leading-relaxed text-[#1E1B4B] break-words" style={scaledTextStyle}>
-                <MathText text={localizedCurrentQ.questionText} />
-              </div>
-              {localizedCurrentQ.isFallback && (
-                <p className="text-[11px] font-semibold text-amber-700">
-                  Showing {getExamLanguageInfo(localizedCurrentQ.resolvedLanguage).name} · {getExamLanguageInfo(activeLang).nativeName} translation pending
-                </p>
-              )}
-            </div>
+            {/* Side-by-Side Bilingual Question Text */}
+            <BilingualQuestionStem
+              pair={bilingualCurrentQ}
+              imageUrl={currentQ.imageUrl}
+              textStyle={questionTextStyle}
+              appearance={appearance}
+              appearanceRt={appearanceRt}
+              questionNumber={currentIdx + 1}
+              totalQuestions={questions.length}
+            />
 
-            {/* Options List */}
-            <div className="space-y-2">
-              {(['A', 'B', 'C', 'D'] as const).map(optKey => {
-                const optText = localizedCurrentQ.options[optKey] || currentQ.options[optKey];
-                if (!optText) return null;
+            {/* Synchronized Bilingual Options List */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: appearanceRt.cardSpacingCss }}>
+              {bilingualCurrentQ.optionKeys.map((optKey) => {
                 const isSelected = answers[currentQ.id] === optKey;
-
                 return (
-                  <button
+                  <BilingualOptionRow
                     key={optKey}
-                    type="button"
+                    optKey={optKey}
+                    englishText={bilingualCurrentQ.english.options[optKey]}
+                    englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
+                    secondaryText={bilingualCurrentQ.secondary.options[optKey]}
+                    secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
+                    secondaryLang={bilingualCurrentQ.secondaryLang}
+                    isSelected={isSelected}
+                    isCorrect={false}
+                    hasAnswered={false}
+                    revealAnswers={false}
+                    textStyle={optionTextStyle}
+                    appearance={appearance}
+                    appearanceRt={appearanceRt}
                     onClick={() => handleSelectOption(optKey)}
-                    className={`w-full p-2.5 sm:p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 sm:gap-3 ${
-                      isSelected 
-                        ? 'bg-gradient-to-r from-[#DCEBFF] to-[#EDE7FF] border-indigo-500 text-[#1E1B4B] shadow-sm ring-1 ring-indigo-400/40' 
-                        : 'bg-white hover:bg-[#FFF8E7] border-amber-200 text-[#1E1B4B] shadow-2xs'
-                    }`}
-                  >
-                    <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center font-black text-[11px] sm:text-xs shrink-0 ${
-                      isSelected ? 'bg-indigo-600 text-white' : 'bg-[#FFF1CC] text-[#1E1B4B] border border-amber-300'
-                    }`}>
-                      {optKey}
-                    </div>
-                    <div className="font-semibold text-xs sm:text-sm leading-snug flex-1 break-words" style={scaledTextStyle}>
-                      <MathText text={optText} />
-                    </div>
-                  </button>
+                  />
                 );
               })}
             </div>
@@ -642,164 +650,407 @@ export default function MockTestRunnerModal({
       )}
 
       {/* DETAILED EVALUATION RESULTS VIEW */}
-      {testState === 'result' && completedAttempt && (
-        <div className="flex-1 overflow-y-auto p-2.5 sm:p-6 space-y-4 sm:space-y-6 max-w-4xl mx-auto w-full">
-          
-          {/* Result Score Banner */}
-          <div className="p-3 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#FFF1CC] via-[#FFF8E7] to-[#DCEBFF] border border-amber-300 shadow-md text-center space-y-2.5">
-            <span className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider inline-block ${
-              completedAttempt.passed ? 'bg-[#D9FBE8] text-emerald-900 border border-emerald-400' : 'bg-[#FFE0EA] text-rose-900 border border-pink-400'
-            }`}>
-              {completedAttempt.passed ? '🎉 Test Passed!' : '🎯 Keep Practicing'}
-            </span>
+      {testState === 'result' && completedAttempt && (() => {
+        const isDarkScreen = hasCustomTheme && isAppearanceColorDark(appearance.screenBg);
+        const filteredQuestions = questions.filter((q) => {
+          const userAns = completedAttempt.answers[q.id];
+          if (resultFilter === 'correct') return userAns === q.correctOption;
+          if (resultFilter === 'wrong') return Boolean(userAns && userAns !== q.correctOption);
+          if (resultFilter === 'skipped') return !userAns;
+          return true;
+        });
 
-            <h1 className="text-2xl sm:text-4xl font-black text-[#1E1B4B]">
-              {completedAttempt.score} <span className="text-sm sm:text-base text-slate-600">/ {completedAttempt.maxMarks} Marks</span>
-            </h1>
+        const ringRadius = 42;
+        const ringCirc = 2 * Math.PI * ringRadius;
+        const ringOffset = ringCirc - (Math.min(100, Math.max(0, completedAttempt.percentage)) / 100) * ringCirc;
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
-              <div className="p-2 sm:p-3 rounded-xl bg-white/95 border border-amber-300 shadow-2xs">
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Accuracy</span>
-                <span className="text-amber-700 font-black text-sm sm:text-base">{completedAttempt.accuracyPercentage}%</span>
-              </div>
-
-              <div className="p-2 sm:p-3 rounded-xl bg-white/95 border border-sky-300 shadow-2xs">
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Percentage</span>
-                <span className="text-indigo-700 font-black text-sm sm:text-base">{completedAttempt.percentage}%</span>
-              </div>
-
-              <div className="p-2 sm:p-3 rounded-xl bg-white/95 border border-emerald-300 shadow-2xs">
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Correct / Wrong</span>
-                <span className="text-emerald-700 font-black text-sm sm:text-base">{completedAttempt.correctCount} ✓ / {completedAttempt.incorrectCount} ✗</span>
-              </div>
-
-              <div className="p-2 sm:p-3 rounded-xl bg-white/95 border border-violet-300 shadow-2xs">
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Time Taken</span>
-                <span className="text-[#1E1B4B] font-black text-sm sm:text-base">{Math.floor(completedAttempt.timeSpentSeconds / 60)}m {completedAttempt.timeSpentSeconds % 60}s</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Section-Wise Breakdown (when custom sections were used) */}
-          {sectionGroups.length > 0 && (
-            <div className="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 space-y-2">
-              <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">Section-Wise Summary</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {sectionGroups.map((sec) => {
-                  const secQs = questions.slice(sec.startIndex, sec.startIndex + sec.count);
-                  let secCorrect = 0;
-                  let secWrong = 0;
-                  secQs.forEach((q) => {
-                    const ans = completedAttempt.answers[q.id];
-                    if (!ans) return;
-                    if (ans === q.correctOption) secCorrect++;
-                    else secWrong++;
-                  });
-                  const secSkipped = secQs.length - secCorrect - secWrong;
-                  return (
-                    <div
-                      key={sec.id}
-                      className="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-0.5"
-                    >
-                      <div className="text-xs font-extrabold text-slate-900 truncate">
-                        {sec.name}
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-600 tabular-nums">
-                        <span className="text-emerald-700">{secCorrect} Correct</span> ·{' '}
-                        <span className="text-rose-700">{secWrong} Wrong</span> ·{' '}
-                        <span>{secSkipped} Skipped</span>
+        return (
+          <div
+            className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6"
+            style={
+              hasCustomTheme
+                ? {
+                    background: appearance.screenBg,
+                    color: isDarkScreen ? '#f8fafc' : '#0f172a',
+                  }
+                : undefined
+            }
+          >
+            <div className="max-w-[1440px] mx-auto w-full space-y-6 pb-8">
+              {/* TOP SUMMARY SECTION: Overall Score Percentage (LEFT) + Result Statistics (RIGHT) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
+                {/* TOP LEFT — Prominent Score Percentage & Primary Close Action */}
+                <div
+                  className={`lg:col-span-5 rounded-3xl p-5 sm:p-6 border shadow-sm flex flex-col justify-between gap-4 ${
+                    !hasCustomTheme ? 'bg-white border-amber-300' : ''
+                  }`}
+                  style={
+                    hasCustomTheme
+                      ? {
+                          background: appearanceRt.optionsBgResolved,
+                          color: appearance.optionsText,
+                          borderColor: colorWithAlpha(appearance.borderColor, 0.8),
+                          boxShadow: appearanceRt.boxShadow,
+                          backdropFilter: appearanceRt.glassBackdrop,
+                        }
+                      : undefined
+                  }
+                >
+                  <div className="flex items-center gap-4 sm:gap-5">
+                    <div className="relative flex items-center justify-center shrink-0">
+                      <svg className="w-28 h-28 sm:w-32 sm:h-32 -rotate-90 transform" viewBox="0 0 100 100">
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r={ringRadius}
+                          className="text-slate-200"
+                          strokeWidth="8.5"
+                          stroke="currentColor"
+                          fill="transparent"
+                        />
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r={ringRadius}
+                          stroke={completedAttempt.passed ? '#10b981' : '#f43f5e'}
+                          strokeWidth="8.5"
+                          strokeDasharray={ringCirc}
+                          strokeDashoffset={ringOffset}
+                          strokeLinecap="round"
+                          fill="transparent"
+                        />
+                      </svg>
+                      <div className="absolute flex flex-col items-center justify-center">
+                        <span className="text-2xl sm:text-3xl font-black tracking-tight tabular-nums">
+                          {completedAttempt.percentage}%
+                        </span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 mt-0.5">
+                          Overall Score
+                        </span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
-          {/* Detailed Question Review */}
-          <div className="space-y-3">
-            <h3 className="text-sm sm:text-base font-black text-[#1E1B4B] flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-amber-600" />
-              Solution Review
-            </h3>
-
-            <div className="space-y-2.5 sm:space-y-3.5">
-              {questions.map((q, idx) => {
-                const userAns = completedAttempt.answers[q.id];
-                const isCorrect = userAns === q.correctOption;
-                const isSkipped = !userAns;
-                const locQ = getLocalizedMcq(q, activeLang);
-
-                return (
-                  <div 
-                    key={q.id}
-                    className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white border border-amber-200 shadow-xs space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-bold">
-                      <span className="text-indigo-900 font-black">Q{idx + 1}</span>
-                      <span className={`px-2 py-0.5 rounded-md font-black ${
-                        isCorrect 
-                          ? 'bg-[#D9FBE8] text-emerald-900 border border-emerald-400' 
-                          : isSkipped 
-                          ? 'bg-[#FFF8E7] text-slate-700 border border-amber-300' 
-                          : 'bg-[#FFE0EA] text-rose-900 border border-pink-400'
-                      }`}>
-                        {isCorrect ? 'Correct ✓' : isSkipped ? 'Skipped' : 'Incorrect ✗'}
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider inline-block border ${
+                          completedAttempt.passed
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-rose-50 text-rose-800 border-rose-300'
+                        }`}
+                      >
+                        {completedAttempt.passed ? '🎉 Test Passed!' : '🎯 Keep Practicing'}
                       </span>
-                    </div>
 
-                    <div className="text-xs sm:text-sm font-bold text-[#1E1B4B] leading-relaxed">
-                      <MathText text={locQ.questionText} />
-                    </div>
-
-                    {/* Options list in review */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] sm:text-xs">
-                      {(['A', 'B', 'C', 'D'] as const).map(optKey => {
-                        const optText = locQ.options[optKey] || q.options[optKey];
-                        if (!optText) return null;
-                        const isUserChoice = userAns === optKey;
-                        const isRightKey = q.correctOption === optKey;
-
-                        let borderBg = 'bg-[#FFF8E7]/60 border-amber-200 text-[#1E1B4B]';
-                        if (isRightKey) borderBg = 'bg-[#D9FBE8] border-emerald-500 text-emerald-950 font-bold';
-                        else if (isUserChoice && !isRightKey) borderBg = 'bg-[#FFE0EA] border-rose-500 text-rose-950 font-bold';
-
-                        return (
-                          <div key={optKey} className={`p-2 sm:p-2.5 rounded-lg border flex items-center gap-1.5 ${borderBg}`}>
-                            <span className="font-black opacity-80">{optKey}.</span>
-                            <span className="flex-1"><MathText text={optText} /></span>
-                            {isRightKey && <span className="text-emerald-700 font-black text-[10px]">Key</span>}
-                            {isUserChoice && !isRightKey && <span className="text-rose-700 font-black text-[10px]">Yours</span>}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Explanation */}
-                    {locQ.explanation && (
-                      <div className="p-2.5 sm:p-3 rounded-xl bg-[#DCEBFF]/60 border border-sky-300 text-[11px] sm:text-xs text-[#1E1B4B] leading-relaxed space-y-0.5">
-                        <span className="font-black uppercase tracking-wider text-[10px] text-indigo-800 block">Explanation:</span>
-                        <MathText text={locQ.explanation} />
+                      <div className="text-2xl sm:text-3xl font-black tabular-nums">
+                        {completedAttempt.score}{' '}
+                        <span className="text-sm sm:text-base font-bold opacity-65">
+                          / {completedAttempt.maxMarks} Marks
+                        </span>
                       </div>
-                    )}
+
+                      <p className="text-xs font-medium opacity-75">
+                        +{completedAttempt.positiveMarksAwarded} positive · -{completedAttempt.negativeMarksDeducted} negative
+                      </p>
+                    </div>
                   </div>
-                );
-              })}
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:brightness-105 text-white font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer"
+                  >
+                    Close Test Review
+                  </button>
+                </div>
+
+                {/* TOP RIGHT — Result Statistics (Total Questions, Attempted, Correct, Wrong, Skipped, Accuracy) */}
+                <div
+                  className={`lg:col-span-7 rounded-3xl p-5 sm:p-6 border shadow-sm flex flex-col justify-between gap-4 ${
+                    !hasCustomTheme ? 'bg-white border-slate-200' : ''
+                  }`}
+                  style={
+                    hasCustomTheme
+                      ? {
+                          background: appearanceRt.optionsBgResolved,
+                          color: appearance.optionsText,
+                          borderColor: colorWithAlpha(appearance.borderColor, 0.8),
+                          boxShadow: appearanceRt.boxShadow,
+                          backdropFilter: appearanceRt.glassBackdrop,
+                        }
+                      : undefined
+                  }
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <h3 className="text-sm sm:text-base font-black">Result Statistics</h3>
+                    </div>
+                    <span className="text-xs font-bold opacity-75 tabular-nums flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-amber-600" />
+                      Time: {Math.floor(completedAttempt.timeSpentSeconds / 60)}m {completedAttempt.timeSpentSeconds % 60}s
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                    <div className="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 text-indigo-950">
+                      <div className="flex items-center justify-between text-indigo-700 text-[11px] font-black uppercase">
+                        <span>Total Questions</span>
+                        <BookOpen className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1">{completedAttempt.totalQuestions}</p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/70 text-sky-950">
+                      <div className="flex items-center justify-between text-sky-700 text-[11px] font-black uppercase">
+                        <span>Attempted</span>
+                        <BarChart3 className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1">{completedAttempt.attemptedCount}</p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/75 text-emerald-950">
+                      <div className="flex items-center justify-between text-emerald-700 text-[11px] font-black uppercase">
+                        <span>Correct</span>
+                        <CheckCircle className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1 text-emerald-800">{completedAttempt.correctCount}</p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl border border-rose-200 bg-rose-50/75 text-rose-950">
+                      <div className="flex items-center justify-between text-rose-700 text-[11px] font-black uppercase">
+                        <span>Wrong</span>
+                        <XCircle className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1 text-rose-800">{completedAttempt.incorrectCount}</p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl border border-amber-200 bg-amber-50/75 text-amber-950">
+                      <div className="flex items-center justify-between text-amber-700 text-[11px] font-black uppercase">
+                        <span>Skipped</span>
+                        <AlertCircle className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1 text-amber-800">{completedAttempt.unattemptedCount}</p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl border border-violet-200 bg-violet-50/75 text-violet-950">
+                      <div className="flex items-center justify-between text-violet-700 text-[11px] font-black uppercase">
+                        <span>Accuracy</span>
+                        <Trophy className="w-3.5 h-3.5" />
+                      </div>
+                      <p className="text-xl font-black tabular-nums mt-1 text-violet-900">
+                        {completedAttempt.accuracyPercentage}%
+                      </p>
+                    </div>
+                  </div>
+
+                  {sectionGroups.length > 0 && (
+                    <div className="pt-2 border-t border-slate-200/70 space-y-2">
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
+                        Section-Wise Breakdown
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {sectionGroups.map((sec) => {
+                          const secQs = questions.slice(sec.startIndex, sec.startIndex + sec.count);
+                          let secCorrect = 0;
+                          let secWrong = 0;
+                          secQs.forEach((q) => {
+                            const ans = completedAttempt.answers[q.id];
+                            if (!ans) return;
+                            if (ans === q.correctOption) secCorrect++;
+                            else secWrong++;
+                          });
+                          const secSkipped = secQs.length - secCorrect - secWrong;
+                          return (
+                            <div key={sec.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 space-y-0.5">
+                              <div className="text-xs font-extrabold truncate">{sec.name}</div>
+                              <div className="text-[11px] font-bold text-slate-600 tabular-nums">
+                                <span className="text-emerald-700">{secCorrect} Correct</span> ·{' '}
+                                <span className="text-rose-700">{secWrong} Wrong</span> ·{' '}
+                                <span>{secSkipped} Skipped</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* BELOW SCORE & STATISTICS: COMPLETE BILINGUAL QUESTION-BY-QUESTION REVIEW */}
+              <section className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-amber-300/60 pb-3">
+                  <h3 className="text-sm sm:text-base font-black flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-amber-600" />
+                    <span>Bilingual Solution Review ({questions.length})</span>
+                  </h3>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <McqFontControls variant={isDarkScreen ? 'dark' : 'light'} />
+                    <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl border border-slate-300/70">
+                      <button
+                        type="button"
+                        onClick={() => setResultFilter('all')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          resultFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-700'
+                        }`}
+                      >
+                        All ({completedAttempt.totalQuestions})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResultFilter('correct')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          resultFilter === 'correct' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-800'
+                        }`}
+                      >
+                        Correct ({completedAttempt.correctCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResultFilter('wrong')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          resultFilter === 'wrong' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-800'
+                        }`}
+                      >
+                        Wrong ({completedAttempt.incorrectCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResultFilter('skipped')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          resultFilter === 'skipped' ? 'bg-amber-600 text-white shadow-xs' : 'text-amber-900'
+                        }`}
+                      >
+                        Skipped ({completedAttempt.unattemptedCount})
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {filteredQuestions.length === 0 ? (
+                  <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-600 space-y-2">
+                    <Check className="w-8 h-8 text-emerald-600 mx-auto" />
+                    <p className="font-bold text-sm text-slate-900">No questions match this filter.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredQuestions.map((q) => {
+                      const originalIndex = questions.findIndex((item) => item.id === q.id);
+                      const userAns = completedAttempt.answers[q.id];
+                      const isCorrect = userAns === q.correctOption;
+                      const isSkipped = !userAns;
+                      const biQ = getBilingualMcqPair(q, activeApp);
+
+                      return (
+                        <div
+                          key={q.id}
+                          className={`p-4 sm:p-5 rounded-3xl border shadow-sm space-y-3.5 ${
+                            !hasCustomTheme ? 'bg-white border-slate-200' : ''
+                          }`}
+                          style={
+                            hasCustomTheme
+                              ? {
+                                  background: appearanceRt.optionsBgResolved,
+                                  color: appearance.optionsText,
+                                  borderColor: colorWithAlpha(appearance.borderColor, 0.78),
+                                  boxShadow: appearanceRt.boxShadow,
+                                }
+                              : undefined
+                          }
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-black font-mono tabular-nums">
+                                Q{originalIndex + 1}
+                              </span>
+                              <BilingualPairLabel pair={bilingualLangPair} compact />
+                            </div>
+
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {isSkipped ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
+                                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  <span>No option selected · Correct: {q.correctOption}</span>
+                                </span>
+                              ) : (
+                                <span className="text-xs font-bold opacity-85 tabular-nums">
+                                  Selected: <strong>{userAns}</strong> · Correct: <strong>{q.correctOption}</strong>
+                                </span>
+                              )}
+                              <span
+                                className={`px-3 py-1 rounded-full text-xs font-black border ${
+                                  isCorrect
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                    : isSkipped
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                    : 'bg-rose-50 text-rose-800 border-rose-300'
+                                }`}
+                              >
+                                {isCorrect ? '✓ Correct' : isSkipped ? '⚪ Skipped' : '✕ Wrong'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <BilingualQuestionStem
+                            pair={biQ}
+                            compact
+                            imageUrl={q.imageUrl}
+                            textStyle={questionTextStyle}
+                            appearance={appearance}
+                            appearanceRt={appearanceRt}
+                          />
+
+                          <div className="space-y-2">
+                            {biQ.optionKeys.map((optKey) => (
+                              <BilingualOptionRow
+                                key={optKey}
+                                optKey={optKey}
+                                englishText={biQ.english.options[optKey]}
+                                englishAvailable={biQ.english.optionAvailability[optKey]}
+                                secondaryText={biQ.secondary.options[optKey]}
+                                secondaryAvailable={biQ.secondary.optionAvailability[optKey]}
+                                secondaryLang={biQ.secondaryLang}
+                                isSelected={userAns === optKey}
+                                isCorrect={q.correctOption === optKey}
+                                hasAnswered={true}
+                                revealAnswers={true}
+                                disabled={true}
+                                compact
+                                textStyle={optionTextStyle}
+                                appearance={appearance}
+                                appearanceRt={appearanceRt}
+                              />
+                            ))}
+                          </div>
+
+                          {isSkipped && (
+                            <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/85 border border-amber-200 text-xs font-semibold text-amber-950 flex items-center gap-2">
+                              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                              <span>
+                                You skipped this question (no option was selected). Correct answer:{' '}
+                                <strong>{q.correctOption}</strong>.
+                              </span>
+                            </div>
+                          )}
+
+                          <BilingualExplanationBlock
+                            pair={biQ}
+                            className="shadow-none"
+                            textStyle={explanationTextStyle}
+                            appearance={appearance}
+                            appearanceRt={appearanceRt}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </div>
           </div>
-
-          {/* Close button */}
-          <div className="text-center pt-4">
-            <button
-              onClick={onClose}
-              className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:brightness-105 text-white font-black text-sm shadow-xl transition-all cursor-pointer"
-            >
-              Close Test Review
-            </button>
-          </div>
-
-        </div>
-      )}
+        );
+      })()}
 
     </div>
   );

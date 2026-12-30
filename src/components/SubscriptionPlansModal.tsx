@@ -35,6 +35,11 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import SupportCenterModal from './SupportCenterModal';
 import BackButton from './ui/BackButton';
+import {
+  buildDefaultPlansForApp,
+  getActiveSubscriptionsForApp,
+  isRemovedSubscriptionPlan,
+} from '../lib/subscriptionPlansRegistry';
 
 interface SubscriptionPlansModalProps {
   activeApp: AppConfig;
@@ -189,113 +194,24 @@ export default function SubscriptionPlansModal({
 
   const activeLandmark = AP_LANDMARKS[currentSlideIndex];
 
-  // Default curated plans fallback across all apps
+  // Independent per-app default curated plans fallback (APPSC Group 2 reference pricing; ₹15 pass removed)
   const fallbackPackages: SubscriptionPackage[] = useMemo(() => {
     const targetAppId = activeApp?.id || 'andhra-pradesh-appsc-group-2';
-    const appTitle = activeApp?.name || 'Exam Preparation';
-    return [
-      {
-        id: 'sub-1',
-        appId: targetAppId,
-        name: '1 Month Starter',
-        description: 'Quick Revision & Prelims Booster Pack',
-        price: 199,
-        originalPrice: 499,
-        currencySymbol: '₹',
-        billingCycle: 'monthly',
-        duration: '30 Days',
-        features: [
-          'Full Access to All Subjects',
-          '15,000+ Practice MCQs',
-          'Detailed Step-by-Step Explanations',
-          'Subject-Wise Performance Analytics',
-          'Daily Current Affairs Updates'
-        ],
-        status: 'active',
-        startDate: '2026-01-01',
-        isPopular: false
-      },
-      {
-        id: 'sub-2',
-        appId: targetAppId,
-        name: '3 Months Pro',
-        description: 'Complete Prelims + Mains Foundation',
-        price: 499,
-        originalPrice: 1299,
-        currencySymbol: '₹',
-        billingCycle: 'quarterly',
-        duration: '90 Days',
-        features: [
-          'Full Access to All Prelims & Mains Subjects',
-          'Unlimited Topic-Wise & Set-Wise Practice',
-          'Previous Year Question Papers (PYQs)',
-          'Full-Length Mock Test Series',
-          'Monthly Current Affairs PDF Compendiums'
-        ],
-        status: 'active',
-        startDate: '2026-01-01',
-        isPopular: true
-      },
-      {
-        id: 'sub-3',
-        appId: targetAppId,
-        name: '6 Months Target',
-        description: 'Dedicated Ranker Preparation Package',
-        price: 799,
-        originalPrice: 1999,
-        currencySymbol: '₹',
-        billingCycle: 'half-yearly',
-        duration: '180 Days',
-        features: [
-          'Complete Syllabus Coverage (Prelims + Mains)',
-          'All Mock Tests & Grand Test Series',
-          '100% Ad-Free Uninterrupted Learning',
-          'Priority Doubt Resolution & Mentor Notes',
-          'Detailed Rank & Percentile Analytics'
-        ],
-        status: 'active',
-        startDate: '2026-01-01',
-        isPopular: false
-      },
-      {
-        id: 'sub-4',
-        appId: targetAppId,
-        name: '12 Months Ultimate',
-        description: '1-Year All-Access Pass with Selection Guarantee Tools',
-        price: 999,
-        originalPrice: 2999,
-        currencySymbol: '₹',
-        billingCycle: 'yearly',
-        duration: '365 Days',
-        features: [
-          '1 Full Year Unlimited Access to All Modules',
-          'All Prelims + Mains + Mock Tests Unlocked',
-          'Digital Revision PDFs & Economic Survey',
-          '100% Ad-Free + Cloud Bookmark Sync',
-          '1-on-1 Strategy & Priority Support'
-        ],
-        status: 'active',
-        startDate: '2026-01-01',
-        isPopular: true
-      }
-    ];
-  }, [activeApp?.id, activeApp?.name]);
+    return buildDefaultPlansForApp(targetAppId);
+  }, [activeApp?.id]);
 
-  // Real subscription plans received from database / props
+  // Strictly app-scoped, active subscription plans from database (zero cross-app sharing, zero ₹15 pass)
   const displayPlans = useMemo(() => {
     const activeAppId = activeApp?.id;
-    const relevantProps = (subscriptions || []).filter(
+    const relevantProps = getActiveSubscriptionsForApp(subscriptions, activeAppId);
+    const hasAppSpecificConfigured = (subscriptions || []).some(
       (pkg) =>
         pkg &&
-        pkg.status !== 'disabled' &&
-        pkg.id !== 'sub-24h' &&
-        pkg.id !== 'sub-offline-99' &&
-        pkg.price !== 99 &&
-        !pkg.name?.toLowerCase().includes('offline') &&
-        (!pkg.appId || pkg.appId === 'all' || pkg.appId === activeAppId || pkg.appId === 'andhra-pradesh-appsc-group-2')
+        !isRemovedSubscriptionPlan(pkg) &&
+        pkg.appId === activeAppId
     );
-
-    const baseList = relevantProps.length > 0 ? [...relevantProps] : [...fallbackPackages];
+    // Respect Admin disabling all plans for this app; only use defaults if the app has zero records yet
+    const baseList = hasAppSpecificConfigured ? [...relevantProps] : [...fallbackPackages];
 
     const LUXURY_PLAN_PALETTES = [
       {
@@ -410,14 +326,14 @@ export default function SubscriptionPlansModal({
       return {
         id: pkg.id,
         billingCycle: pkg.billingCycle || 'monthly',
-        durationKey: pkg.duration ? pkg.duration : pkg.billingCycle || 'Package',
+        durationKey: pkg.durationDays ? `${pkg.durationDays} Days` : pkg.duration ? pkg.duration : pkg.billingCycle || 'Package',
         title: pkg.name,
-        subtitle: pkg.isPopular ? 'Most Popular' : 'Premium Package',
+        subtitle: pkg.description?.trim() ? pkg.description.trim() : pkg.isPopular ? 'Most Popular' : 'Premium Package',
         iconType,
         price: pkg.price,
         originalPrice: pkg.originalPrice || pkg.price,
         savingsText: pkg.originalPrice && pkg.originalPrice > pkg.price ? `Save ₹${pkg.originalPrice - pkg.price}` : 'Verified Plan',
-        rateSubtext: `₹${pkg.price} / ${pkg.duration || pkg.billingCycle || 'cycle'}`,
+        rateSubtext: `₹${pkg.price} / ${pkg.durationDays ? `${pkg.durationDays} Days` : pkg.duration || pkg.billingCycle || 'cycle'}`,
         themeColor,
         palette,
         badgeBg: palette.badgeBgClass,
@@ -441,35 +357,6 @@ export default function SubscriptionPlansModal({
   // Helper to map plan to SubscriptionPackage
   const handleChoosePlan = (plan: typeof displayPlans[0]) => {
     onSelectPackage(plan.rawPackage);
-  };
-
-  // Shared 24-Hour Express Pass selector (preserves exact payment flow)
-  const handleSelect24HourPass = () => {
-    const existingPass = subscriptions.find(
-      (s) => s.id === 'sub-24h' || s.billingCycle === '24 Hours'
-    );
-    const pass24: SubscriptionPackage = existingPass
-      ? {
-          ...existingPass,
-          price: Number(existingPass.price) === 49 ? 15 : Number(existingPass.price) || 15,
-          originalPrice:
-            existingPass.originalPrice && existingPass.originalPrice > 15
-              ? existingPass.originalPrice
-              : 49,
-        }
-      : {
-          id: 'sub-24h',
-          appId: activeApp.id,
-          name: '24 Hours Access',
-          price: 15,
-          originalPrice: 49,
-          billingCycle: '24 Hours',
-          currencySymbol: '₹',
-          status: 'active',
-          features: ['24 Hours Unlimited Practice', 'All Subjects Unlocked', 'Detailed Explanations'],
-          startDate: new Date().toISOString(),
-        };
-    onSelectPackage(pass24);
   };
 
   const activeCouponCount = useMemo(
@@ -595,13 +482,13 @@ export default function SubscriptionPlansModal({
 
         {/* Main Spacious Desktop Content */}
         <main className="w-full max-w-[1460px] mx-auto px-6 xl:px-10 py-6 xl:py-8 space-y-7 flex-1">
-          {/* Row 1: Editorial Hero Banner (8 cols) + 24-Hour Express Pass (4 cols) */}
+          {/* Row 1: Editorial Hero Banner (Full Width) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
-              className="lg:col-span-8 relative rounded-3xl overflow-hidden shadow-md border border-indigo-200/90 bg-gradient-to-r from-[#FFF4DC] via-[#F4EEFF] to-[#E0F3FF] px-7 py-6 flex flex-col justify-between gap-4"
+              className="lg:col-span-12 relative rounded-3xl overflow-hidden shadow-md border border-indigo-200/90 bg-gradient-to-r from-[#FFF4DC] via-[#F4EEFF] to-[#E0F3FF] px-7 py-6 flex flex-col justify-between gap-4"
             >
               <div className="absolute right-0 top-0 bottom-0 w-1/2 opacity-22 pointer-events-none">
                 <img
@@ -659,48 +546,6 @@ export default function SubscriptionPlansModal({
                 )}
               </div>
             </motion.div>
-
-            {/* 24-Hour Express Trial Pass Card */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: 0.05 }}
-              className="lg:col-span-4 rounded-3xl overflow-hidden bg-gradient-to-br from-[#D8FAF1] via-[#E5F2FF] to-[#FFE8D1] border-2 border-teal-300/90 p-6 shadow-md flex flex-col justify-between gap-4"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-teal-900">
-                    <Sparkles className="h-4 w-4 text-amber-600" />
-                    24-Hour Express Pass
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-400/90 text-[#1E1B4B] text-[10px] font-black uppercase tracking-wide">
-                    Instant Trial
-                  </span>
-                </div>
-
-                <div className="flex items-baseline gap-2.5 pt-1">
-                  <span className="text-3xl font-black text-[#1E1B4B] tabular-nums">₹15</span>
-                  <span className="text-sm font-bold text-slate-500 line-through tabular-nums">
-                    ₹49
-                  </span>
-                  <span className="text-xs font-extrabold text-emerald-800">/ 24 Hours</span>
-                </div>
-
-                <p className="text-xs text-slate-700 font-semibold leading-relaxed">
-                  Try complete premium access across all subjects, explanations, and practice sets
-                  for a full day.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSelect24HourPass}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 hover:brightness-105 text-white font-black text-xs tracking-wide shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]"
-              >
-                <span>Unlock 24-Hour Pass for ₹15</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </motion.div>
           </div>
 
           {/* Row 2: Spacious Subscription Plan Cards */}
@@ -711,7 +556,7 @@ export default function SubscriptionPlansModal({
                   Choose Your Learning Plan
                 </h2>
                 <p className="text-xs text-slate-600 font-semibold">
-                  Select a pass below to proceed to UPI, Cards, NetBanking, or Google Play checkout
+                  Select a pass below to proceed to UPI, Cards, or NetBanking checkout
                   with coupon codes.
                 </p>
               </div>
@@ -937,7 +782,7 @@ export default function SubscriptionPlansModal({
                     Trusted Indian &amp; Mobile Payment Gateways
                   </p>
                   <p className="text-[11px] font-semibold text-slate-600">
-                    UPI, Debit/Credit Cards, NetBanking, Google Play Billing &amp; Promo Coupons
+                    UPI, Debit/Credit Cards, NetBanking &amp; Promo Coupons
                   </p>
                 </div>
               </div>
@@ -1148,34 +993,6 @@ export default function SubscriptionPlansModal({
                 </span>
               </div>
             </div>
-          </div>
-
-          {/* 24-HOUR ACCESS PASS HIGHLIGHT BANNER */}
-          <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#D8F7F5] via-[#D9FBE8] to-[#FFE4D1] text-[#1E1B4B] p-3 shadow-sm border border-teal-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-white border border-teal-200 flex items-center justify-center shrink-0 shadow-xs">
-                <Sparkles className="h-5 w-5 text-amber-500" />
-              </div>
-              <div className="text-left">
-                <h3 className="text-sm font-black text-[#1E1B4B] leading-tight flex flex-wrap items-center gap-1.5">
-                  <span>Need Instant Exam Practice? 24-Hour Pass @ ₹15!</span>
-                  <span className="bg-amber-400 text-[#1E1B4B] font-black text-[8px] px-1.5 py-0 rounded-full uppercase border border-amber-500">
-                    Instant
-                  </span>
-                </h3>
-                <p className="text-[10px] text-slate-700 font-semibold mt-0.5">
-                  Full Premium Access for 24 Hours.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={handleSelect24HourPass}
-              className="w-full sm:w-auto bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:brightness-105 text-white font-black text-[10px] py-2 px-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-1 cursor-pointer shrink-0 hover:scale-105 active:scale-95"
-            >
-              <span>GET 24-HOUR PASS FOR ₹15</span>
-              <ChevronRight className="h-3 w-3 stroke-[3]" />
-            </button>
           </div>
 
           {/* LUXURY BRIGHT SUBSCRIPTION PLAN CARDS (Mobile / Tablet) */}

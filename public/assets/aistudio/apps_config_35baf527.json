@@ -532,20 +532,6 @@
     "package": "com.independent.examapps.tamilnadu.tnpscgroup2.ta"
   },
   {
-    "id": "tamil-nadu-tnpsc-group-2a-en",
-    "name": "TNPSC Group 2A",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.tamilnadu.tnpscgroup2a.en"
-  },
-  {
-    "id": "tamil-nadu-tnpsc-group-2a-ta",
-    "name": "TNPSC Group 2A (Tamil)",
-    "medium": "Tamil",
-    "languageCode": "ta",
-    "package": "com.independent.examapps.tamilnadu.tnpscgroup2a.ta"
-  },
-  {
     "id": "tamil-nadu-tnpsc-group-4-en",
     "name": "TNPSC Group 4",
     "medium": "English",
@@ -1330,20 +1316,6 @@
     "package": "com.independent.examapps.uttarpradesh.upforestguard.hi"
   },
   {
-    "id": "bihar-btet-en",
-    "name": "BTET",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.bihar.btet.en"
-  },
-  {
-    "id": "bihar-btet-hi",
-    "name": "BTET (Hindi)",
-    "medium": "Hindi",
-    "languageCode": "hi",
-    "package": "com.independent.examapps.bihar.btet.hi"
-  },
-  {
     "id": "bihar-stet-en",
     "name": "STET",
     "medium": "English",
@@ -1356,20 +1328,6 @@
     "medium": "Hindi",
     "languageCode": "hi",
     "package": "com.independent.examapps.bihar.stet.hi"
-  },
-  {
-    "id": "bihar-bpsc-teacher-recruitment-en",
-    "name": "BPSC Teacher Recruitment",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.bihar.bpscteacherrecruitment.en"
-  },
-  {
-    "id": "bihar-bpsc-teacher-recruitment-hi",
-    "name": "BPSC Teacher Recruitment (Hindi)",
-    "medium": "Hindi",
-    "languageCode": "hi",
-    "package": "com.independent.examapps.bihar.bpscteacherrecruitment.hi"
   },
   {
     "id": "bihar-bpsc-tre-en",
@@ -1526,20 +1484,6 @@
     "package": "com.independent.examapps.odisha.opscoas.or"
   },
   {
-    "id": "odisha-opsc-group-b-en",
-    "name": "OPSC Group B",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.odisha.opscgroupb.en"
-  },
-  {
-    "id": "odisha-opsc-group-b-or",
-    "name": "OPSC Group B (Odia)",
-    "medium": "Odia",
-    "languageCode": "or",
-    "package": "com.independent.examapps.odisha.opscgroupb.or"
-  },
-  {
     "id": "odisha-ossc-cgl-en",
     "name": "OSSC CGL",
     "medium": "English",
@@ -1580,34 +1524,6 @@
     "medium": "Odia",
     "languageCode": "or",
     "package": "com.independent.examapps.odisha.ossscri.or"
-  },
-  {
-    "id": "odisha-osssc-ari-en",
-    "name": "OSSSC ARI",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.odisha.ossscari.en"
-  },
-  {
-    "id": "odisha-osssc-ari-or",
-    "name": "OSSSC ARI (Odia)",
-    "medium": "Odia",
-    "languageCode": "or",
-    "package": "com.independent.examapps.odisha.ossscari.or"
-  },
-  {
-    "id": "odisha-osssc-amin-en",
-    "name": "OSSSC Amin",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.odisha.ossscamin.en"
-  },
-  {
-    "id": "odisha-osssc-amin-or",
-    "name": "OSSSC Amin (Odia)",
-    "medium": "Odia",
-    "languageCode": "or",
-    "package": "com.independent.examapps.odisha.ossscamin.or"
   },
   {
     "id": "odisha-odisha-police-constable-en",
@@ -3778,19 +3694,5 @@
     "medium": "Hindi",
     "languageCode": "hi",
     "package": "com.independent.examapps.centralothercentral.cbisubinspector.hi"
-  },
-  {
-    "id": "central-other-central-nia-inspector-en",
-    "name": "NIA Inspector",
-    "medium": "English",
-    "languageCode": "en",
-    "package": "com.independent.examapps.centralothercentral.niainspector.en"
-  },
-  {
-    "id": "central-other-central-nia-inspector-hi",
-    "name": "NIA Inspector (Hindi)",
-    "medium": "Hindi",
-    "languageCode": "hi",
-    "package": "com.independent.examapps.centralothercentral.niainspector.hi"
   }
 ]

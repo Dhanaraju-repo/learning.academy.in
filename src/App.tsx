@@ -41,7 +41,7 @@ import AboutAppScreen from './components/AboutAppScreen';
 import { PrivacyTermsModal } from './components/PrivacyTermsModal';
 import { getSavedFontSettings, applyFontSettingsToDOM } from './lib/fontSettings';
 import { getSavedTheme, applyGlobalTheme } from './lib/themeRegistry';
-import { saveMcqAppearance, getSavedMcqAppearance } from './lib/mcqAppearanceStore';
+import { applyMcqAppearanceToDOM, getSavedMcqAppearance } from './lib/mcqAppearanceStore';
 import AdminPanel from './components/AdminPanel';
 import InspirationalSplash from './components/InspirationalSplash';
 import { RefreshCw, GraduationCap, Lock, ShieldCheck } from 'lucide-react';
@@ -60,6 +60,17 @@ import {
   pushBrowserHistoryStep,
   runTopBackLayer,
 } from './lib/backNavigation';
+import {
+  AppRoute,
+  PORTAL_PATH,
+  applyRouteSeo,
+  getAppPath,
+  getAppSlug,
+  navigateToPath,
+  parseRoute,
+} from './lib/appRouting';
+import { ensureIndependentAppSubscriptions } from './lib/subscriptionPlansRegistry';
+import AppNotFoundPage from './components/AppNotFoundPage';
 
 export default function App() {
   /**
@@ -75,27 +86,61 @@ export default function App() {
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && Array.isArray(parsed.apps) && parsed.apps.length > 0) {
-          return migrateAppStateToConsolidatedApps(parsed).state;
+          const migrated = migrateAppStateToConsolidatedApps(parsed).state;
+          const ensuredSubs = ensureIndependentAppSubscriptions(migrated.subscriptions, migrated.apps);
+          return { ...migrated, subscriptions: ensuredSubs.subscriptions };
         }
       }
     } catch (e) {
       // ignore parse errors
     }
+    const mergedApps = mergeExamNetworkWithExistingDb([]);
     return {
       ...defaultDbState,
-      apps: mergeExamNetworkWithExistingDb([])
+      apps: mergedApps,
+      subscriptions: ensureIndependentAppSubscriptions([], mergedApps).subscriptions,
     };
   });
 
   const TARGET_STUDENT_APP_ID = DEFAULT_CONSOLIDATED_APP_ID;
 
+  const initialRouteInfo = useRef<{
+    route: AppRoute;
+    legacyQueryAppId: string | null;
+  } | null>(null);
+  if (initialRouteInfo.current === null) {
+    const initialApps = state?.apps || [];
+    const parsedInitial =
+      typeof window !== 'undefined'
+        ? parseRoute(window.location.pathname, initialApps)
+        : ({ type: 'portal', pathname: PORTAL_PATH } as AppRoute);
+    let legacyQueryAppId: string | null = null;
+    if (typeof window !== 'undefined' && parsedInitial.type === 'portal') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const queryApp = params.get('app') || params.get('exam');
+        if (queryApp) {
+          legacyQueryAppId = resolveConsolidatedAppId(queryApp);
+        }
+      } catch {}
+    }
+    initialRouteInfo.current = { route: parsedInitial, legacyQueryAppId };
+  }
+
+  const [notFoundRoute, setNotFoundRoute] = useState<{ slug: string; pathname: string } | null>(() => {
+    const init = initialRouteInfo.current?.route;
+    return init && init.type === 'not-found' ? { slug: init.slug, pathname: init.pathname } : null;
+  });
+
   const [activeAppId, setActiveAppId] = useState<string>(() => {
+    const init = initialRouteInfo.current;
+    if (init?.route.type === 'app') {
+      return init.route.app.id;
+    }
+    if (init?.legacyQueryAppId) {
+      return init.legacyQueryAppId;
+    }
     try {
-      const params = new URLSearchParams(window.location.search);
-      const queryApp = params.get('app') || params.get('exam');
-      if (queryApp) {
-        return resolveConsolidatedAppId(queryApp);
-      }
       const savedDesktopApp = localStorage.getItem('aspirant_desktop_active_app_id');
       if (savedDesktopApp) {
         return resolveConsolidatedAppId(savedDesktopApp);
@@ -103,6 +148,13 @@ export default function App() {
     } catch {}
     return TARGET_STUDENT_APP_ID;
   });
+  const activeAppIdRef = useRef<string>(activeAppId);
+  useEffect(() => {
+    activeAppIdRef.current = activeAppId;
+  }, [activeAppId]);
+  const lastPathnameRef = useRef<string>(
+    typeof window !== 'undefined' ? window.location.pathname : PORTAL_PATH
+  );
 
   // One-time safe migration of per-app localStorage progress/login keys from legacy medium-specific IDs to consolidated IDs
   useEffect(() => {
@@ -158,7 +210,7 @@ export default function App() {
     document.documentElement.lang = selectedLanguage;
   }, [selectedLanguage]);
 
-  // One Single Login across all 271 exam apps
+  // One Single Login across all 264 exam apps
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     return localStorage.getItem('aspirant_user_logged_in') === 'true' ||
            localStorage.getItem(`aspirant_user_logged_in_${activeAppId}`) === 'true';
@@ -400,9 +452,22 @@ export default function App() {
 
   // Student Navigation View State (Desktop Workspace)
   type StudentView = 'home' | 'apps-hub' | 'profile' | 'performance' | 'leaderboard' | 'syllabus' | 'current-affairs' | 'mock-tests' | 'bookmarks';
-  const [currentStudentView, setCurrentStudentView] = useState<StudentView>('home');
+  const [currentStudentView, setCurrentStudentView] = useState<StudentView>(() => {
+    const init = initialRouteInfo.current;
+    if (init?.route.type === 'app' || init?.legacyQueryAppId) {
+      return 'home';
+    }
+    if (init?.route.type === 'portal') {
+      return 'apps-hub';
+    }
+    return 'apps-hub';
+  });
   const [selectedSyllabusSubjectId, setSelectedSyllabusSubjectId] = useState<string>('');
-  const viewHistoryRef = useRef<StudentView[]>(['home']);
+  const viewHistoryRef = useRef<StudentView[]>([
+    initialRouteInfo.current?.route.type === 'app' || initialRouteInfo.current?.legacyQueryAppId
+      ? 'home'
+      : 'apps-hub',
+  ]);
   const returnToPlansOnCheckoutRef = useRef<boolean>(false);
   const returnToAboutRef = useRef<'support' | 'legal' | null>(null);
   const isHandlingPopStateRef = useRef<boolean>(false);
@@ -504,8 +569,8 @@ export default function App() {
     applyFontSettingsToDOM(getSavedFontSettings());
     // Apply saved color theme (Sahara, Candy, Silk, Emerald, etc.)
     applyGlobalTheme(getSavedTheme());
-    // Apply saved MCQ appearance (Question, Options, Explanation colors)
-    saveMcqAppearance(getSavedMcqAppearance());
+    // Apply saved MCQ appearance (Question, Options, Explanation colors) without fabricating a saved customization
+    applyMcqAppearanceToDOM(getSavedMcqAppearance());
   }, []);
 
   // Checkout modal state
@@ -589,23 +654,64 @@ export default function App() {
       stack.pop();
       const prevView = stack[stack.length - 1] || 'home';
       setCurrentStudentView(prevView);
-    } else if (currentStudentView !== 'home') {
-      viewHistoryRef.current = ['home'];
-      setCurrentStudentView('home');
+      const targetPath = prevView === 'apps-hub' ? PORTAL_PATH : getAppPath(activeAppIdRef.current, state?.apps);
+      lastPathnameRef.current = targetPath;
+      navigateToPath(targetPath, { replace: true });
+    } else if (currentStudentView !== 'apps-hub') {
+      viewHistoryRef.current = ['apps-hub'];
+      setCurrentStudentView('apps-hub');
+      lastPathnameRef.current = PORTAL_PATH;
+      navigateToPath(PORTAL_PATH, { replace: true });
     }
-  }, [activePracticeSession, currentStudentView, handleBackFromPractice]);
+  }, [activePracticeSession, currentStudentView, handleBackFromPractice, state?.apps]);
 
-  // Anchor initial history state so browser Back works cleanly without exiting iframe
+  // Anchor initial history state & normalize legacy ?app= or non-canonical slug URLs safely
   useEffect(() => {
+    const init = initialRouteInfo.current;
+    if (init?.legacyQueryAppId) {
+      const targetPath = getAppPath(init.legacyQueryAppId, state?.apps);
+      lastPathnameRef.current = targetPath;
+      navigateToPath(targetPath, { replace: true });
+    } else if (init?.route.type === 'app' && init.route.needsCanonicalRedirect) {
+      const targetPath = init.route.pathname;
+      lastPathnameRef.current = targetPath;
+      navigateToPath(targetPath, { replace: true });
+    }
     ensureRootHistoryAnchor();
   }, []);
 
-  // Browser PopState Back Navigation Handler
+  // Browser PopState Back/Forward Navigation Handler (routes + internal layers)
   useEffect(() => {
     const handlePopState = () => {
       if (isHandlingPopStateRef.current) return;
       isHandlingPopStateRef.current = true;
       try {
+        const currentPath = window.location.pathname;
+        // Real pathname transition via browser Back/Forward or history API
+        if (currentPath !== lastPathnameRef.current) {
+          lastPathnameRef.current = currentPath;
+          closeAllDesktopOverlays();
+          const parsed = parseRoute(currentPath, state?.apps);
+          if (parsed.type === 'not-found') {
+            setActivePracticeSession(null);
+            setNotFoundRoute({ slug: parsed.slug, pathname: parsed.pathname });
+          } else if (parsed.type === 'portal') {
+            setNotFoundRoute(null);
+            setActivePracticeSession(null);
+            viewHistoryRef.current = ['apps-hub'];
+            setCurrentStudentView('apps-hub');
+          } else {
+            setNotFoundRoute(null);
+            setActivePracticeSession(null);
+            activeAppIdRef.current = parsed.app.id;
+            setActiveAppId(parsed.app.id);
+            viewHistoryRef.current = ['home'];
+            setCurrentStudentView('home');
+          }
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          return;
+        }
+
         if (isPrivacyTermsOpen) {
           setIsPrivacyTermsOpen(false);
         } else if (isAboutModalOpen) {
@@ -648,9 +754,9 @@ export default function App() {
           if (stack.length > 1) {
             stack.pop();
             setCurrentStudentView(stack[stack.length - 1] || 'home');
-          } else if (currentStudentView !== 'home') {
-            viewHistoryRef.current = ['home'];
-            setCurrentStudentView('home');
+          } else if (currentStudentView !== 'apps-hub') {
+            viewHistoryRef.current = ['apps-hub'];
+            setCurrentStudentView('apps-hub');
           }
         }
       } finally {
@@ -679,6 +785,7 @@ export default function App() {
     handleBackFromPractice,
     handleCloseCheckout,
     handleCloseSupportModal,
+    state?.apps,
   ]);
 
   const closeAllDesktopOverlays = () => {
@@ -692,15 +799,40 @@ export default function App() {
     setIsAdminOpen(false);
   };
 
+  const handleNavigateToApp = useCallback((appId: string, options?: { replace?: boolean; view?: StudentView }) => {
+    const resolvedId = resolveConsolidatedAppId(appId);
+    const targetPath = getAppPath(resolvedId, state?.apps);
+    const targetView = options?.view || 'home';
+    closeAllDesktopOverlays();
+    setNotFoundRoute(null);
+    activeAppIdRef.current = resolvedId;
+    setActiveAppId(resolvedId);
+    setActivePracticeSession(null);
+    viewHistoryRef.current = [targetView];
+    setCurrentStudentView(targetView);
+    if (!isHandlingPopStateRef.current) {
+      lastPathnameRef.current = targetPath;
+      navigateToPath(targetPath, { replace: options?.replace, tag: `app-${resolvedId}` });
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [state?.apps]);
+
   const handleNavigateView = (view: 'home' | 'apps-hub' | 'profile' | 'performance' | 'leaderboard' | 'syllabus' | 'current-affairs' | 'mock-tests' | 'bookmarks') => {
     closeAllDesktopOverlays();
+    setNotFoundRoute(null);
+    const targetPath = view === 'apps-hub' ? PORTAL_PATH : getAppPath(activeAppIdRef.current, state?.apps);
     const stack = viewHistoryRef.current;
-    if (view !== currentStudentView || activePracticeSession) {
+    if (view !== currentStudentView || activePracticeSession || window.location.pathname !== targetPath) {
       if (stack[stack.length - 1] !== view) {
         viewHistoryRef.current = [...stack.slice(-24), view];
       }
       if (!isHandlingPopStateRef.current) {
-        pushBrowserHistoryStep(`view-${view}`);
+        if (window.location.pathname !== targetPath) {
+          lastPathnameRef.current = targetPath;
+          navigateToPath(targetPath, { tag: `view-${view}` });
+        } else {
+          pushBrowserHistoryStep(`view-${view}`);
+        }
       }
     }
     setCurrentStudentView(view);
@@ -813,9 +945,22 @@ export default function App() {
       if (!data.questions) data.questions = [];
       if (!data.posters) data.posters = [];
       if (!data.subscriptions) data.subscriptions = [];
+      data.subscriptions = ensureIndependentAppSubscriptions(data.subscriptions, data.apps).subscriptions;
       if (!data.paymentGatewayConfig) {
         data.paymentGatewayConfig = {
-          defaults: { razorpay: true, cashfree: true, google_play: true },
+          defaults: { razorpay: true, cashfree: true },
+          appOverrides: {},
+        };
+      }
+      if (!data.mockTestAvailabilityConfig) {
+        data.mockTestAvailabilityConfig = {
+          defaults: {
+            enabled: true,
+            subject_wise: true,
+            unit_wise: true,
+            topic_wise: true,
+            full_length: true,
+          },
           appOverrides: {},
         };
       }
@@ -938,6 +1083,22 @@ export default function App() {
 
   const activeApp = state?.apps?.find((a) => a.id === activeAppId) || state?.apps?.[0] || null;
 
+  // Dynamic SEO metadata (title, meta description, canonical, OpenGraph, Twitter, JSON-LD)
+  useEffect(() => {
+    const appsList = state?.apps || [];
+    const routeForSeo: AppRoute = notFoundRoute
+      ? { type: 'not-found', slug: notFoundRoute.slug, pathname: notFoundRoute.pathname }
+      : currentStudentView === 'apps-hub' || !activeApp
+        ? { type: 'portal', pathname: PORTAL_PATH }
+        : {
+            type: 'app',
+            slug: getAppSlug(activeApp, appsList),
+            app: activeApp,
+            pathname: getAppPath(activeApp, appsList),
+          };
+    applyRouteSeo(routeForSeo, appsList.length || 264);
+  }, [notFoundRoute, currentStudentView, activeApp, state?.apps?.length]);
+
   // Keep selectedLanguage within the active exam's supported languages
   useEffect(() => {
     if (!activeApp) return;
@@ -946,6 +1107,19 @@ export default function App() {
       setSelectedLanguage(supported[0]);
     }
   }, [activeApp?.id]);
+
+  // Render premium 404 screen immediately for invalid /app/{slug} or unknown routes
+  if (notFoundRoute) {
+    return (
+      <AppNotFoundPage
+        invalidPath={notFoundRoute.pathname}
+        invalidSlug={notFoundRoute.slug}
+        apps={state?.apps || []}
+        onGoToPortal={() => handleNavigateView('apps-hub')}
+        onSelectApp={(appId) => handleNavigateToApp(appId)}
+      />
+    );
+  }
 
   if (showSplash) {
     return (
@@ -1115,7 +1289,10 @@ export default function App() {
   const scopedFallbackMockAttempts = (state.mockTestAttempts || []).filter(
     (a) => !a.appId || normalizeSubscriptionAppId(a.appId) === normalizedActiveExamId
   );
-  const effectiveMockTests = firestoreMockTests.length > 0 ? firestoreMockTests : scopedFallbackMockTests;
+  const mergedMockTestMap = new Map<string, MockTest>();
+  scopedFallbackMockTests.forEach((t) => mergedMockTestMap.set(t.id, t));
+  firestoreMockTests.forEach((t) => mergedMockTestMap.set(t.id, t));
+  const effectiveMockTests = Array.from(mergedMockTestMap.values());
   const effectiveMockTestAttempts = firestoreMockAttempts.length > 0 ? firestoreMockAttempts : scopedFallbackMockAttempts;
 
   // If not logged in, show Desktop Login Screen (One Single Login for All Apps)
@@ -1145,11 +1322,7 @@ export default function App() {
           state={state}
           activeApp={activeApp}
           setActiveAppId={(id) => {
-            closeAllDesktopOverlays();
-            setActiveAppId(id);
-            setActivePracticeSession(null);
-            viewHistoryRef.current = ['home'];
-            setCurrentStudentView('home');
+            handleNavigateToApp(id);
           }}
           currentView={currentStudentView}
           onSelectView={(view) => handleNavigateView(view)}
@@ -1168,20 +1341,6 @@ export default function App() {
             handleStartPractice({ subjectId, unitId, topicId, subtopic });
           }}
           onSelectSubject={(subjectId) => {
-            if (
-              subjectId &&
-              !isAdminLoggedIn &&
-              !hasSubjectAccess(activeApp, subjectId, {
-                dbState: state,
-                userId: currentUserUid,
-                userEmail: currentUserEmail,
-              })
-            ) {
-              closeAllDesktopOverlays();
-              window.history.pushState({ plans: true }, '');
-              setIsSubscriptionPlansModalOpen(true);
-              return;
-            }
             if (subjectId) setSelectedSyllabusSubjectId(subjectId);
             handleNavigateView('syllabus');
           }}
@@ -1307,6 +1466,13 @@ export default function App() {
           userId={currentUserUid || 'user-guest'}
           userEmail={currentUserEmail}
           userName={currentUserName}
+          dbState={state}
+          onOpenSubscriptionPlans={() => {
+            setIsMockGeneratorOpen(false);
+            closeAllDesktopOverlays();
+            window.history.pushState({ plans: true }, '');
+            setIsSubscriptionPlansModalOpen(true);
+          }}
           isDesktopMode={true}
           onTestCreated={(newTest, startImmediately) => {
             setFirestoreMockTests(prev => [newTest, ...prev]);
