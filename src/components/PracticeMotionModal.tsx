@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   PracticeAnimationStyle,
   PracticeMotionConfig,
   saveMotionConfig,
   getQuestionMotionVariants,
 } from '../utils/practiceMotion';
+import { useResolvedPracticeAnimations } from '../lib/practiceAnimationConfig';
 import {
   Sparkles,
   Layers,
@@ -20,6 +21,7 @@ import {
   Play,
   CheckCircle2,
   Gauge,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface PracticeMotionModalProps {
@@ -30,6 +32,7 @@ interface PracticeMotionModalProps {
   title?: string;
   allowFlashcardModeToggle?: boolean;
   fullViewport?: boolean;
+  appId?: string;
 }
 
 const PREVIEW_CARDS = [
@@ -63,11 +66,22 @@ export default function PracticeMotionModal({
   onChange,
   title = '3D Motion & Transition Studio',
   fullViewport = false,
+  appId,
 }: PracticeMotionModalProps) {
   const [previewIdx, setPreviewIdx] = useState(0);
   const [previewDir, setPreviewDir] = useState(1);
+  const {
+    motion: resolvedMotion,
+    isAdminEnforced,
+    prefersReducedMotion,
+    appearance: resolvedAppearance,
+  } = useResolvedPracticeAnimations(appId);
 
   if (!isOpen) return null;
+
+  const displayConfig: PracticeMotionConfig =
+    isAdminEnforced || prefersReducedMotion ? resolvedMotion : config;
+  const controlsLockedByAdmin = isAdminEnforced;
 
   const triggerPreviewStep = (dir: number) => {
     setPreviewDir(dir);
@@ -75,17 +89,20 @@ export default function PracticeMotionModal({
   };
 
   const handleSelectStyle = (style: PracticeAnimationStyle) => {
+    if (controlsLockedByAdmin) return;
     const updated = saveMotionConfig({ style, reducedMotion: style === 'minimal' });
     onChange(updated);
     triggerPreviewStep(1);
   };
 
   const handleToggle3dDepth = () => {
+    if (controlsLockedByAdmin) return;
     const updated = saveMotionConfig({ enable3dDepth: !config.enable3dDepth });
     onChange(updated);
   };
 
   const handleUltra3dPreset = () => {
+    if (controlsLockedByAdmin) return;
     const updated = saveMotionConfig({
       style: '3d-flip',
       enable3dDepth: true,
@@ -96,6 +113,7 @@ export default function PracticeMotionModal({
   };
 
   const handleFluidPreset = () => {
+    if (controlsLockedByAdmin) return;
     const updated = saveMotionConfig({
       style: 'hero-slide',
       enable3dDepth: true,
@@ -106,6 +124,7 @@ export default function PracticeMotionModal({
   };
 
   const handleLowEndPreset = () => {
+    if (controlsLockedByAdmin) return;
     const updated = saveMotionConfig({
       style: 'minimal',
       enable3dDepth: false,
@@ -185,9 +204,14 @@ export default function PracticeMotionModal({
     },
   ];
 
-  const activeStyleMeta = stylesList.find((s) => s.id === config.style) || stylesList[0];
+  const activeStyleMeta = stylesList.find((s) => s.id === displayConfig.style) || stylesList[0];
   const previewCard = PREVIEW_CARDS[previewIdx];
-  const previewVariants = getQuestionMotionVariants(config.style, previewDir, config.reducedMotion);
+  const previewVariants = getQuestionMotionVariants(
+    displayConfig.style,
+    previewDir,
+    displayConfig.reducedMotion || resolvedAppearance.reducedMotion,
+    resolvedAppearance.smoothTransitions
+  );
 
   const outerWrapperClass = fullViewport
     ? 'fixed inset-0 z-50 overflow-y-auto bg-gradient-to-br from-[#D8EAFF] via-[#F2DEFF] to-[#FFE7D1] p-3 sm:p-6 lg:p-8'
@@ -246,15 +270,29 @@ export default function PracticeMotionModal({
           </div>
         </div>
 
+        {(isAdminEnforced || prefersReducedMotion) && (
+          <div className="rounded-2xl bg-white/85 backdrop-blur-md border border-indigo-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2.5 text-xs font-bold text-indigo-950">
+              <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>
+                {isAdminEnforced
+                  ? 'Admin Animation Policy Active — Question transition style and depth for this exam app are managed by Admin settings.'
+                  : 'System Reduced Motion Enabled — Transitions automatically snap cleanly to respect your device accessibility setting.'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* ================================================================ */}
         {/* 2. QUICK PRESETS STRIP (3 VIBRANT COLOUR-CODED MODES)            */}
         {/* ================================================================ */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 ${controlsLockedByAdmin ? 'opacity-65 pointer-events-none' : ''}`}>
           <button
             type="button"
             onClick={handleUltra3dPreset}
+            disabled={controlsLockedByAdmin}
             className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3.5 ${
-              config.style === '3d-flip' && config.enable3dDepth
+              displayConfig.style === '3d-flip' && displayConfig.enable3dDepth
                 ? 'bg-gradient-to-br from-[#EBE0FF] via-[#F4E3FF] to-[#E3ECFF] border-violet-600 shadow-lg shadow-violet-500/15 ring-2 ring-violet-400/40'
                 : 'bg-gradient-to-br from-[#F4EEFF]/90 to-[#EDF2FF]/90 border-white/90 hover:border-violet-300 shadow-sm'
             }`}
@@ -275,8 +313,9 @@ export default function PracticeMotionModal({
           <button
             type="button"
             onClick={handleFluidPreset}
+            disabled={controlsLockedByAdmin}
             className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3.5 ${
-              config.style === 'hero-slide' && config.enable3dDepth
+              displayConfig.style === 'hero-slide' && displayConfig.enable3dDepth
                 ? 'bg-gradient-to-br from-[#D6F0FF] via-[#DCF9FE] to-[#D6F7F0] border-sky-600 shadow-lg shadow-sky-500/15 ring-2 ring-sky-400/40'
                 : 'bg-gradient-to-br from-[#E7F5FF]/90 to-[#E3FAF6]/90 border-white/90 hover:border-sky-300 shadow-sm'
             }`}
@@ -297,8 +336,9 @@ export default function PracticeMotionModal({
           <button
             type="button"
             onClick={handleLowEndPreset}
+            disabled={controlsLockedByAdmin}
             className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3.5 ${
-              config.style === 'minimal'
+              displayConfig.style === 'minimal'
                 ? 'bg-gradient-to-br from-[#D0F9E4] via-[#DEFBEE] to-[#D9F3FF] border-emerald-600 shadow-lg shadow-emerald-500/15 ring-2 ring-emerald-400/40'
                 : 'bg-gradient-to-br from-[#E5FCF0]/90 to-[#E8F8FF]/90 border-white/90 hover:border-emerald-300 shadow-sm'
             }`}
@@ -322,7 +362,7 @@ export default function PracticeMotionModal({
         {/* ================================================================ */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
           {/* LEFT 7 COLS: TRANSITION STYLES + DEPTH TOGGLE */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className={`lg:col-span-7 space-y-5 ${controlsLockedByAdmin ? 'opacity-65 pointer-events-none' : ''}`}>
             <div className="bg-white/70 backdrop-blur-xl rounded-3xl border border-white/90 shadow-sm p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -342,11 +382,12 @@ export default function PracticeMotionModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {stylesList.map((item) => {
-                  const isSelected = config.style === item.id;
+                  const isSelected = displayConfig.style === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
+                      disabled={controlsLockedByAdmin}
                       onClick={() => handleSelectStyle(item.id)}
                       className={`w-full p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 relative ${
                         isSelected ? item.cardActiveBg : item.cardIdleBg
@@ -405,9 +446,10 @@ export default function PracticeMotionModal({
               </div>
               <button
                 type="button"
+                disabled={controlsLockedByAdmin}
                 onClick={handleToggle3dDepth}
                 className={`w-14 h-7 rounded-full transition-all relative cursor-pointer shrink-0 p-1 shadow-inner ${
-                  config.enable3dDepth
+                  displayConfig.enable3dDepth
                     ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600'
                     : 'bg-slate-300'
                 }`}
@@ -415,7 +457,7 @@ export default function PracticeMotionModal({
               >
                 <div
                   className={`w-5 h-5 rounded-full bg-white shadow-md transition-transform ${
-                    config.enable3dDepth ? 'translate-x-7' : 'translate-x-0'
+                    displayConfig.enable3dDepth ? 'translate-x-7' : 'translate-x-0'
                   }`}
                 />
               </button>
@@ -444,64 +486,66 @@ export default function PracticeMotionModal({
               </button>
             </div>
 
-            {/* Animated Preview Stage */}
+            {/* Animated Preview Stage (Flicker-Free Single Incoming Card) */}
             <div
               className="relative rounded-2xl bg-gradient-to-br from-[#DDE8FF] via-[#F2E4FF] to-[#FFEAD6] border border-white/90 p-3.5 sm:p-4 overflow-hidden min-h-[270px] flex flex-col justify-center"
-              style={config.enable3dDepth ? { perspective: '1000px' } : undefined}
+              style={displayConfig.enable3dDepth ? { perspective: '1000px' } : undefined}
             >
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${previewIdx}-${config.style}`}
-                  variants={previewVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className={`w-full rounded-2xl bg-white/95 border border-white overflow-hidden transition-shadow ${
-                    config.enable3dDepth
-                      ? 'shadow-[0_22px_40px_-12px_rgba(99,102,241,0.32)] ring-1 ring-violet-200/80'
-                      : 'shadow-md'
-                  }`}
-                >
-                  <div className={`bg-gradient-to-r ${previewCard.gradient} px-4 py-3 text-white`}>
-                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider opacity-90 mb-1">
-                      <span>{previewCard.badge}</span>
-                      <span>Sample Q{previewIdx + 1}/3</span>
-                    </div>
-                    <p className="text-xs sm:text-sm font-bold leading-snug">
-                      {previewCard.question}
-                    </p>
+              <motion.div
+                key={`${previewIdx}-${displayConfig.style}`}
+                initial={previewVariants.initial}
+                animate={previewVariants.animate}
+                transition={previewVariants.transition as any}
+                style={{ willChange: displayConfig.reducedMotion ? undefined : 'transform, opacity' }}
+                className={`w-full rounded-2xl bg-white/95 border border-white overflow-hidden transition-shadow ${
+                  displayConfig.enable3dDepth
+                    ? 'shadow-[0_22px_40px_-12px_rgba(99,102,241,0.32)] ring-1 ring-violet-200/80'
+                    : 'shadow-md'
+                }`}
+              >
+                <div className={`bg-gradient-to-r ${previewCard.gradient} px-4 py-3 text-white`}>
+                  <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider opacity-90 mb-1">
+                    <span>{previewCard.badge}</span>
+                    <span>Sample Q{previewIdx + 1}/3</span>
                   </div>
-                  <div className="p-3 space-y-1.5">
-                    {previewCard.options.map((opt, idx) => {
-                      const isCorrect = idx === previewCard.correctIndex;
-                      return (
-                        <div
-                          key={opt}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${
-                            isCorrect
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                              : 'bg-slate-50/90 border-slate-200/80 text-slate-700'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <span
-                              className={`w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${
-                                isCorrect
-                                  ? 'bg-emerald-500 text-white'
-                                  : 'bg-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {String.fromCharCode(65 + idx)}
-                            </span>
-                            <span>{opt}</span>
+                  <p className="text-xs sm:text-sm font-bold leading-snug">
+                    {previewCard.question}
+                  </p>
+                </div>
+                <div className="p-3 space-y-1.5">
+                  {previewCard.options.map((opt, idx) => {
+                    const isCorrect = idx === previewCard.correctIndex;
+                    const enterCls =
+                      !displayConfig.reducedMotion && resolvedAppearance.smoothTransitions
+                        ? `mcq-option-enter mcq-option-enter-${Math.min(4, idx + 1)}`
+                        : '';
+                    return (
+                      <div
+                        key={opt}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${enterCls} ${
+                          isCorrect
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                            : 'bg-slate-50/90 border-slate-200/80 text-slate-700'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${
+                              isCorrect
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {String.fromCharCode(65 + idx)}
                           </span>
-                          {isCorrect && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+                          <span>{opt}</span>
+                        </span>
+                        {isCorrect && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+                      </div>
+                    );
+                  })}
+                </div>
+              </motion.div>
             </div>
 
             {/* Preview Navigation Controls */}
@@ -525,9 +569,9 @@ export default function PracticeMotionModal({
             </div>
 
             <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-              <span>Auto-saved instantly for all MCQs</span>
+              <span>{controlsLockedByAdmin ? 'Managed by Admin Policy' : 'Auto-saved instantly for all MCQs'}</span>
               <span className="text-emerald-700 font-black">
-                {config.enable3dDepth ? '3D Depth ON' : 'Flat Mode'}
+                {displayConfig.enable3dDepth ? '3D Depth ON' : 'Flat Mode'}
               </span>
             </div>
           </div>

@@ -42,6 +42,10 @@ import { PrivacyTermsModal } from './components/PrivacyTermsModal';
 import { getSavedFontSettings, applyFontSettingsToDOM } from './lib/fontSettings';
 import { getSavedTheme, applyGlobalTheme } from './lib/themeRegistry';
 import { applyMcqAppearanceToDOM, getSavedMcqAppearance } from './lib/mcqAppearanceStore';
+import {
+  normalizeAdminPracticeAnimationConfig,
+  saveAdminPracticeAnimationConfig,
+} from './lib/practiceAnimationConfig';
 import AdminPanel from './components/AdminPanel';
 import InspirationalSplash from './components/InspirationalSplash';
 import { RefreshCw, GraduationCap, Lock, ShieldCheck } from 'lucide-react';
@@ -965,6 +969,8 @@ export default function App() {
         };
       }
       if (!data.notifications) data.notifications = [];
+      data.practiceAnimationConfig = normalizeAdminPracticeAnimationConfig(data.practiceAnimationConfig);
+      saveAdminPracticeAnimationConfig(data.practiceAnimationConfig);
       
       try {
         const cloudQuestions = await fetchAllQuestionsPubliclyFromFirestore();
@@ -1008,6 +1014,9 @@ export default function App() {
 
   // Save the state back to Express and update disk database
   const saveState = async (newState: AppState) => {
+    if (newState.practiceAnimationConfig) {
+      saveAdminPracticeAnimationConfig(newState.practiceAnimationConfig);
+    }
     // 1. Optimistically update local memory and localStorage immediately
     setState(newState);
     try {

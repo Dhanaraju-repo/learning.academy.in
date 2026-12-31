@@ -1,29 +1,17 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { motion } from 'motion/react';
 import { 
-  ArrowLeft, 
-  ArrowRight, 
-  RotateCcw, 
-  Bookmark, 
   Flag, 
   CheckCircle2, 
   XCircle, 
   Clock, 
-  HelpCircle, 
   ChevronLeft, 
   ChevronRight, 
-  Sparkles, 
-  Edit3, 
-  Check, 
-  Languages, 
-  ZoomIn, 
-  ZoomOut,
-  Palette
+  Edit3
 } from 'lucide-react';
 import { AppConfig, Question } from '../../types';
-import MathText from '../MathText';
 import { getBilingualMcqPair, resolveBilingualLanguagePair } from '../../lib/examLanguages';
 import {
-  BilingualColumnHeader,
   BilingualExplanationBlock,
   BilingualOptionRow,
   BilingualPairLabel,
@@ -31,11 +19,14 @@ import {
 } from '../BilingualPanel';
 import { useMcqFontSize } from '../../lib/mcqFontStore';
 import {
-  useMcqAppearance,
-  getAppearanceRuntimeStyles,
   colorWithAlpha,
   isAppearanceColorDark,
+  playPracticeSound,
+  triggerPracticeHaptic,
 } from '../../lib/mcqAppearanceStore';
+import { useResolvedPracticeAnimations } from '../../lib/practiceAnimationConfig';
+import { getQuestionMotionVariants } from '../../utils/practiceMotion';
+import { RightAnswerBurstManager } from '../PracticeArena';
 import ScratchpadModal from '../ScratchpadModal';
 import BackButton from '../ui/BackButton';
 
@@ -90,13 +81,17 @@ export default function DesktopPracticeArena({
   }, [customQuestions, questions, subjectId, unitId, topicId]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [slideDir, setSlideDir] = useState(1);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isScratchpadOpen, setIsScratchpadOpen] = useState(false);
   const { scaledTextStyle } = useMcqFontSize();
-  const { settings: appearance } = useMcqAppearance();
-  const appearanceRt = getAppearanceRuntimeStyles(appearance);
+  const {
+    appearance,
+    appearanceRt,
+    motion: motionConfig,
+  } = useResolvedPracticeAnimations(activeApp?.id);
   const isDarkOptions = isAppearanceColorDark(appearance.optionsBg);
   const bilingualLangPair = useMemo(() => resolveBilingualLanguagePair(activeApp), [activeApp]);
 
@@ -106,6 +101,12 @@ export default function DesktopPracticeArena({
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      RightAnswerBurstManager.stopAndClean();
+    };
   }, []);
 
   // Format Elapsed Time
@@ -118,14 +119,31 @@ export default function DesktopPracticeArena({
   const currentQ = activeQuestions[currentIndex];
   const bilingualQ = useMemo(() => getBilingualMcqPair(currentQ, activeApp), [currentQ, activeApp]);
 
+  const navigateToIndex = useCallback(
+    (nextIdx: number) => {
+      RightAnswerBurstManager.stopAndClean();
+      const clamped = Math.max(0, Math.min(activeQuestions.length - 1, nextIdx));
+      setSlideDir(clamped >= currentIndex ? 1 : -1);
+      setCurrentIndex(clamped);
+    },
+    [activeQuestions.length, currentIndex]
+  );
+
   // Handle answering
-  const handleSelectOption = (opt: 'A' | 'B' | 'C' | 'D') => {
+  const handleSelectOption = (opt: 'A' | 'B' | 'C' | 'D', e?: React.MouseEvent) => {
     if (!currentQ) return;
     const isFirstTime = !selectedAnswers[currentQ.id];
+    const isCorrectOpt = opt === currentQ.correctOption;
     setSelectedAnswers((prev) => ({ ...prev, [currentQ.id]: opt }));
-    if (isFirstTime && onQuestionAnswered) {
-      const isCorrect = opt === currentQ.correctOption;
-      onQuestionAnswered(currentQ.id, opt, isCorrect);
+    if (isFirstTime) {
+      playPracticeSound(isCorrectOpt ? 'correct' : 'incorrect', appearance.soundEffects);
+      triggerPracticeHaptic(isCorrectOpt ? 'correct' : 'incorrect', appearance.hapticFeedback);
+      if (isCorrectOpt && appearance.confettiEnabled && !appearance.reducedMotion) {
+        RightAnswerBurstManager.trigger(e?.clientX, e?.clientY, appearance.celebrationIntensity);
+      }
+      if (onQuestionAnswered) {
+        onQuestionAnswered(currentQ.id, opt, isCorrectOpt);
+      }
     }
   };
 
@@ -139,15 +157,15 @@ export default function DesktopPracticeArena({
       else if (key === 'C' || key === '3') handleSelectOption('C');
       else if (key === 'D' || key === '4') handleSelectOption('D');
       else if (e.key === 'ArrowRight' && currentIndex < activeQuestions.length - 1) {
-        setCurrentIndex((i) => i + 1);
+        navigateToIndex(currentIndex + 1);
       } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
-        setCurrentIndex((i) => i - 1);
+        navigateToIndex(currentIndex - 1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentQ, currentIndex, activeQuestions.length]);
+  }, [currentQ, currentIndex, activeQuestions.length, navigateToIndex]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -262,148 +280,176 @@ export default function DesktopPracticeArena({
         {/* MAIN QUESTION & OPTIONS PANE (8 COLS) */}
         <div className="lg:col-span-8 space-y-6">
           {/* QUESTION + OPTIONS + RIGHT-SIDE EXPLANATION */}
-          <div
-            className={
-              showBesideExplanation
-                ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
-                : 'space-y-5'
-            }
-          >
-            <div className={showBesideExplanation ? 'xl:col-span-7 space-y-5 min-w-0' : 'space-y-5 min-w-0'}>
-              {/* Side-by-Side Bilingual Question Stem */}
-              <BilingualQuestionStem
-                pair={bilingualQ}
-                imageUrl={currentQ.imageUrl}
-                appearance={appearance}
-                appearanceRt={appearanceRt}
-                questionNumber={currentIndex + 1}
-                totalQuestions={activeQuestions.length}
-                textStyle={{
-                  ...scaledTextStyle,
-                  fontSize: `calc(1rem * var(--mcq-font-scale, 1) * ${appearance.questionFontScale})`,
-                }}
-              />
-
-              {/* QUESTION BOX OPTIONS CARD */}
-              <div
-                className="p-4 sm:p-6 space-y-4 transition-all"
+          {(() => {
+            const motionVariants = getQuestionMotionVariants(
+              motionConfig.style,
+              slideDir,
+              motionConfig.reducedMotion || appearance.reducedMotion,
+              appearance.smoothTransitions
+            );
+            return (
+              <motion.div
+                key={`${currentQ.id}-${currentIndex}`}
+                initial={motionVariants.initial}
+                animate={motionVariants.animate}
+                transition={motionVariants.transition as any}
+                data-mcq-stage-grid="true"
+                className={
+                  showBesideExplanation
+                    ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+                    : 'space-y-5'
+                }
                 style={{
-                  background: appearanceRt.optionsBgResolved,
-                  borderRadius: `${appearance.optionRadius + 4}px`,
-                  borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
-                  borderStyle: 'solid',
-                  borderColor: colorWithAlpha(appearance.borderColor, 0.72),
-                  boxShadow: appearanceRt.boxShadow,
-                  backdropFilter: appearanceRt.glassBackdrop,
+                  perspective: motionConfig.enable3dDepth && !appearance.reducedMotion ? 1100 : undefined,
+                  willChange: appearance.reducedMotion ? undefined : 'transform, opacity',
                 }}
               >
-                <div className="flex items-center justify-between pb-2.5 border-b" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-7 h-7 rounded-xl text-white font-black text-xs flex items-center justify-center shadow-xs"
-                      style={{ background: appearance.accentColor }}
-                    >
-                      Q{currentIndex + 1}
-                    </span>
-                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: appearance.optionsText }}>
-                      Options
-                    </span>
-                  </div>
+                <div className={showBesideExplanation ? 'xl:col-span-7 space-y-5 min-w-0' : 'space-y-5 min-w-0'}>
+                  {/* Side-by-Side Bilingual Question Stem */}
+                  <BilingualQuestionStem
+                    pair={bilingualQ}
+                    imageUrl={currentQ.imageUrl}
+                    appearance={appearance}
+                    appearanceRt={appearanceRt}
+                    questionNumber={currentIndex + 1}
+                    totalQuestions={activeQuestions.length}
+                    textStyle={{
+                      ...scaledTextStyle,
+                      fontSize: `calc(1rem * var(--mcq-font-scale, 1) * ${appearance.questionFontScale})`,
+                    }}
+                  />
 
-                  <button
-                    type="button"
-                    onClick={() => setFlaggedQuestions((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
-                      flaggedQuestions[currentQ.id]
-                        ? 'bg-amber-100 text-amber-900 border-amber-300'
-                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                  {/* QUESTION BOX OPTIONS CARD */}
+                  <div
+                    className={`p-4 sm:p-6 space-y-4 ${
+                      appearance.reducedMotion ? 'transition-none' : 'transition-[background-color,border-color,box-shadow]'
                     }`}
-                    title="Flag for revision"
+                    style={{
+                      background: appearanceRt.optionsBgResolved,
+                      borderRadius: `${appearance.optionRadius + 4}px`,
+                      borderWidth: `${Math.max(1, appearance.borderWidth)}px`,
+                      borderStyle: 'solid',
+                      borderColor: colorWithAlpha(appearance.borderColor, 0.72),
+                      boxShadow: appearanceRt.boxShadow,
+                      backdropFilter: appearanceRt.glassBackdrop,
+                      transitionDuration: appearanceRt.transitionDuration,
+                    }}
                   >
-                    <Flag className="w-3.5 h-3.5" />
-                    <span>{flaggedQuestions[currentQ.id] ? 'Flagged' : 'Flag'}</span>
-                  </button>
-                </div>
+                    <div className="flex items-center justify-between pb-2.5 border-b" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-7 h-7 rounded-xl text-white font-black text-xs flex items-center justify-center shadow-xs"
+                          style={{ background: appearance.accentColor }}
+                        >
+                          Q{currentIndex + 1}
+                        </span>
+                        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: appearance.optionsText }}>
+                          Options
+                        </span>
+                      </div>
 
-                {/* Synchronized Bilingual Answer Options Stack */}
-                <div className="space-y-2.5">
-                  {bilingualQ.optionKeys.map((optKey) => {
-                    const isSelected = userSelection === optKey;
-                    const isCorrectOption = currentQ.correctOption === optKey;
-                    return (
-                      <BilingualOptionRow
-                        key={optKey}
-                        optKey={optKey}
-                        englishText={bilingualQ.english.options[optKey]}
-                        englishAvailable={bilingualQ.english.optionAvailability[optKey]}
-                        secondaryText={bilingualQ.secondary.options[optKey]}
-                        secondaryAvailable={bilingualQ.secondary.optionAvailability[optKey]}
-                        secondaryLang={bilingualQ.secondaryLang}
-                        isSelected={isSelected}
-                        isCorrect={isCorrectOption}
-                        hasAnswered={isAnswered}
-                        revealAnswers={true}
-                        appearance={appearance}
-                        appearanceRt={appearanceRt}
-                        textStyle={{
-                          ...scaledTextStyle,
-                          fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.optionFontScale})`,
-                        }}
-                        onClick={() => handleSelectOption(optKey)}
-                        trailingIndicator={
-                          isAnswered && isCorrectOption ? (
-                            <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#6ee7b7' : appearance.correctColor }} />
-                          ) : isAnswered && isSelected && !isCorrect ? (
-                            <XCircle className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#fda4af' : appearance.incorrectColor }} />
-                          ) : undefined
-                        }
-                      />
-                    );
-                  })}
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => setFlaggedQuestions((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))}
+                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 border ${
+                          flaggedQuestions[currentQ.id]
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        }`}
+                        title="Flag for revision"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span>{flaggedQuestions[currentQ.id] ? 'Flagged' : 'Flag'}</span>
+                      </button>
+                    </div>
 
-                {/* Keyboard Shortcuts Hint */}
-                <div className="flex items-center justify-between text-[11px] font-medium pt-2 border-t" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.12), color: colorWithAlpha(appearance.optionsText, 0.72) }}>
-                  <span>Keyboard Shortcuts: Press 1-4 or A-D to answer · Left/Right arrow keys to navigate</span>
-                  {isAnswered && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAnswers((prev) => {
-                        const copy = { ...prev };
-                        delete copy[currentQ.id];
-                        return copy;
+                    {/* Synchronized Bilingual Answer Options Stack */}
+                    <div className="space-y-2.5">
+                      {bilingualQ.optionKeys.map((optKey, optIdx) => {
+                        const isSelected = userSelection === optKey;
+                        const isCorrectOption = currentQ.correctOption === optKey;
+                        return (
+                          <BilingualOptionRow
+                            key={optKey}
+                            optKey={optKey}
+                            entryIndex={optIdx}
+                            englishText={bilingualQ.english.options[optKey]}
+                            englishAvailable={bilingualQ.english.optionAvailability[optKey]}
+                            secondaryText={bilingualQ.secondary.options[optKey]}
+                            secondaryAvailable={bilingualQ.secondary.optionAvailability[optKey]}
+                            secondaryLang={bilingualQ.secondaryLang}
+                            isSelected={isSelected}
+                            isCorrect={isCorrectOption}
+                            hasAnswered={isAnswered}
+                            revealAnswers={true}
+                            appearance={appearance}
+                            appearanceRt={appearanceRt}
+                            textStyle={{
+                              ...scaledTextStyle,
+                              fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.optionFontScale})`,
+                            }}
+                            onClick={(e) => handleSelectOption(optKey, e)}
+                            trailingIndicator={
+                              isAnswered && isCorrectOption ? (
+                                <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#6ee7b7' : appearance.correctColor }} />
+                              ) : isAnswered && isSelected && !isCorrect ? (
+                                <XCircle className="w-5 h-5 shrink-0" style={{ color: isDarkOptions ? '#fda4af' : appearance.incorrectColor }} />
+                              ) : undefined
+                            }
+                          />
+                        );
                       })}
-                      className="text-xs font-bold cursor-pointer"
-                      style={{ color: appearance.accentColor }}
-                    >
-                      Clear Selection
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+                    </div>
 
-            {/* SYNCHRONIZED PARAGRAPH-ALIGNED BILINGUAL EXPLANATION CARD */}
-            {isAnswered && hasAnyExplanation && (
-              <div className={showBesideExplanation ? 'xl:col-span-5 xl:sticky xl:top-20 min-w-0' : 'w-full min-w-0'}>
-                <BilingualExplanationBlock
-                  pair={bilingualQ}
-                  appearance={appearance}
-                  appearanceRt={appearanceRt}
-                  textStyle={{
-                    ...scaledTextStyle,
-                    fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.explanationFontScale})`,
-                  }}
-                />
-              </div>
-            )}
-          </div>
+                    {/* Keyboard Shortcuts Hint */}
+                    <div className="flex items-center justify-between text-[11px] font-medium pt-2 border-t" style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.12), color: colorWithAlpha(appearance.optionsText, 0.72) }}>
+                      <span>Keyboard Shortcuts: Press 1-4 or A-D to answer · Left/Right arrow keys to navigate</span>
+                      {isAnswered && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAnswers((prev) => {
+                            const copy = { ...prev };
+                            delete copy[currentQ.id];
+                            return copy;
+                          })}
+                          className="text-xs font-bold cursor-pointer"
+                          style={{ color: appearance.accentColor }}
+                        >
+                          Clear Selection
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* SYNCHRONIZED PARAGRAPH-ALIGNED BILINGUAL EXPLANATION CARD */}
+                {isAnswered && hasAnyExplanation && (
+                  <div
+                    key={`dexp-${currentQ.id}`}
+                    className={`${showBesideExplanation ? 'xl:col-span-5 xl:sticky xl:top-20 min-w-0' : 'w-full min-w-0'} ${
+                      appearance.reducedMotion ? '' : 'mcq-explanation-enter'
+                    }`}
+                  >
+                    <BilingualExplanationBlock
+                      pair={bilingualQ}
+                      appearance={appearance}
+                      appearanceRt={appearanceRt}
+                      textStyle={{
+                        ...scaledTextStyle,
+                        fontSize: `calc(0.95rem * var(--mcq-font-scale, 1) * ${appearance.explanationFontScale})`,
+                      }}
+                    />
+                  </div>
+                )}
+              </motion.div>
+            );
+          })()}
 
           {/* BOTTOM NAVIGATION ACTIONS */}
           <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white border border-indigo-200/80 shadow-xs">
             <button
               type="button"
-              onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+              onClick={() => navigateToIndex(currentIndex - 1)}
               disabled={currentIndex === 0}
               className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
             >
@@ -417,9 +463,9 @@ export default function DesktopPracticeArena({
 
             <button
               type="button"
-              onClick={() => setCurrentIndex((i) => Math.min(activeQuestions.length - 1, i + 1))}
+              onClick={() => navigateToIndex(currentIndex + 1)}
               disabled={currentIndex === activeQuestions.length - 1}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-40 text-white font-bold text-xs flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-40 text-white font-bold text-xs flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
             >
               <span>Next Question</span>
               <ChevronRight className="w-4 h-4" />
@@ -464,8 +510,8 @@ export default function DesktopPracticeArena({
                   <button
                     key={q.id || idx}
                     type="button"
-                    onClick={() => setCurrentIndex(idx)}
-                    className={`h-9 rounded-xl font-bold text-xs flex items-center justify-center transition-all cursor-pointer border ${bgClass}`}
+                    onClick={() => navigateToIndex(idx)}
+                    className={`h-9 rounded-xl font-bold text-xs flex items-center justify-center transition-colors cursor-pointer border ${bgClass}`}
                   >
                     {idx + 1}
                   </button>

@@ -78,6 +78,17 @@ export function saveAnimationSettings(settings: Partial<PracticeAnimationSetting
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent('aspirant_animation_settings_changed', { detail: updated }));
+
+    // Bridge with primary practiceMotion config store
+    const mappedStyle = updated.style === 'reduced' ? 'minimal' : updated.style;
+    const motionPayload = {
+      style: mappedStyle,
+      enable3dDepth: Boolean(updated.depthEffects),
+      isFlashcardMode: Boolean(updated.flashcardMode),
+      reducedMotion: updated.style === 'reduced',
+    };
+    localStorage.setItem('aspirant_practice_motion_config', JSON.stringify(motionPayload));
+    window.dispatchEvent(new CustomEvent('aspirant_practice_motion_changed', { detail: motionPayload }));
   } catch (e) {
     console.warn('Failed to save animation settings:', e);
   }

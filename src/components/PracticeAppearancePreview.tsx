@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import {
   McqAppearanceSettings,
   getAppearanceRuntimeStyles,
@@ -361,7 +360,7 @@ export const PracticeAppearancePreview: React.FC<PracticeAppearancePreviewProps>
             )}
 
             <div className="space-y-1.5">
-              {SAMPLE_OPTIONS.map((opt) => {
+              {SAMPLE_OPTIONS.map((opt, optIndex) => {
                 const isSelected = effectiveSelected === opt.id;
                 const isCorrectOpt = opt.id === 'A';
                 const showAsCorrect = isRevealed && isCorrectOpt && previewMode !== 'selected';
@@ -393,20 +392,34 @@ export const PracticeAppearancePreview: React.FC<PracticeAppearancePreviewProps>
                   badgeText = '#ffffff';
                 }
 
+                let animClass = '';
+                if (!settings.reducedMotion) {
+                  if (showAsWrong && settings.wrongShakeAnimation) {
+                    animClass = 'mcq-anim-wrong-shake';
+                  } else if (showAsCorrect) {
+                    if (settings.correctRevealAnimation === 'pulse') animClass = 'mcq-anim-correct-pulse';
+                    else if (settings.correctRevealAnimation === 'bounce') animClass = 'mcq-anim-correct-bounce';
+                  } else if (isSelected) {
+                    if (settings.selectionAnimation === 'pop') animClass = 'mcq-anim-pop';
+                    else if (settings.selectionAnimation === 'slide') animClass = 'mcq-anim-slide';
+                  }
+                }
+
+                const enterClass =
+                  !settings.reducedMotion && settings.smoothTransitions && previewMode === 'normal'
+                    ? `mcq-option-enter mcq-option-enter-${Math.min(4, optIndex + 1)}`
+                    : '';
+
                 return (
-                  <motion.button
-                    key={`${opt.id}-${showAsWrong ? shakeKey : 0}`}
+                  <button
+                    key={`${opt.id}-${showAsWrong ? shakeKey : 0}-${previewMode === 'normal' ? 'enter' : 'idle'}`}
                     type="button"
                     onClick={() => handlePreviewTap(opt.id)}
-                    animate={
-                      showAsWrong && settings.wrongShakeAnimation && !settings.reducedMotion
-                        ? { x: [0, -5, 5, -4, 4, 0] }
-                        : showAsCorrect && settings.correctRevealAnimation === 'bounce' && !settings.reducedMotion
-                          ? { scale: [1, 1.025, 1] }
-                          : {}
-                    }
-                    transition={{ duration: 0.3 }}
-                    className={`w-full text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${rt.hoverClass} ${rt.tapClass}`}
+                    className={`w-full text-left flex items-center justify-between gap-2 cursor-pointer ${
+                      settings.reducedMotion
+                        ? 'transition-none'
+                        : 'transition-[background-color,border-color,color,transform,box-shadow]'
+                    } ${rt.hoverClass} ${rt.tapClass} ${animClass} ${enterClass}`}
                     style={{
                       background: bg,
                       color: text,
@@ -417,9 +430,9 @@ export const PracticeAppearancePreview: React.FC<PracticeAppearancePreviewProps>
                       borderColor: border,
                       boxShadow:
                         showAsCorrect && settings.correctRevealAnimation === 'glow'
-                          ? `0 0 0 3px ${colorWithAlpha(settings.correctColor, 0.3)}`
-                          : showAsPicked && settings.selectionAnimation === 'glow'
-                            ? `0 0 0 3px ${colorWithAlpha(settings.accentColor, 0.25)}`
+                          ? `0 0 0 3px ${colorWithAlpha(settings.correctColor, 0.32)}`
+                          : isSelected && settings.selectionAnimation === 'glow' && !showAsWrong
+                            ? `0 0 0 3px ${colorWithAlpha(settings.accentColor, 0.28)}`
                             : undefined,
                       transitionDuration: rt.transitionDuration,
                     }}
@@ -454,7 +467,7 @@ export const PracticeAppearancePreview: React.FC<PracticeAppearancePreviewProps>
                         <X className="h-2.5 w-2.5 stroke-[3.5]" />
                       </span>
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
             </div>
@@ -463,7 +476,18 @@ export const PracticeAppearancePreview: React.FC<PracticeAppearancePreviewProps>
           {/* Explanation Panel */}
           {(previewMode === 'explanation' || isRevealed) && (
             <div
-              className="overflow-hidden transition-all"
+              key={`preview-exp-${previewMode}-${interactiveChoice ?? 'tab'}`}
+              className={`overflow-hidden ${
+                settings.reducedMotion
+                  ? 'transition-none'
+                  : `transition-[background-color,border-color,color,box-shadow] ${
+                      settings.smoothTransitions
+                        ? settings.explanationDisplayStyle === 'drawer'
+                          ? 'mcq-explanation-drawer-enter'
+                          : 'mcq-explanation-enter'
+                        : ''
+                    }`
+              }`}
               style={{
                 background: rt.explanationBgResolved,
                 color: settings.explanationText,

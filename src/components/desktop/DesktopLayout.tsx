@@ -270,12 +270,14 @@ export default function DesktopLayout({
           className={`flex-1 w-full max-w-full overflow-x-hidden ${
             currentView === 'current-affairs' && !activePracticeSession
               ? 'p-0'
-              : 'px-3 sm:px-5 lg:px-6 py-4'
+              : activePracticeSession
+                ? 'px-2 sm:px-4 py-2'
+                : 'px-3 sm:px-5 lg:px-6 py-4'
           }`}
         >
           {activePracticeSession ? (
             /* ACTIVE MCQ PRACTICE ARENA (Full Mobile Parity + Practice Appearance + Wide Desktop Support) */
-            <div className="w-full screen-open-combo">
+            <div className="w-full">
               <PracticeArena
                 activeApp={activeApp}
                 subjectId={activePracticeSession.subjectId}

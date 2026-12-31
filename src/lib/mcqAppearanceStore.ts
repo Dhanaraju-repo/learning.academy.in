@@ -870,21 +870,21 @@ export function getAppearanceRuntimeStyles(settings: McqAppearanceSettings) {
   };
 
   const spacingMap: Record<CardSpacingScale, string> = {
-    tight: '0.625rem',
-    normal: '1rem',
-    relaxed: '1.5rem',
+    tight: '0.5rem',
+    normal: '0.75rem',
+    relaxed: '1.15rem',
   };
 
   const questionPadMap: Record<CardPaddingScale, string> = {
-    compact: '0.75rem 1rem',
-    normal: '1.15rem 1.35rem',
-    spacious: '1.65rem 1.85rem',
+    compact: '0.6rem 0.85rem',
+    normal: '0.85rem 1.1rem',
+    spacious: '1.25rem 1.5rem',
   };
 
   const optionPadMap: Record<CardPaddingScale, string> = {
-    compact: '0.5rem 0.75rem',
-    normal: '0.72rem 1rem',
-    spacious: '1rem 1.25rem',
+    compact: '0.42rem 0.65rem',
+    normal: '0.58rem 0.85rem',
+    spacious: '0.85rem 1.15rem',
   };
 
   const letterSpacingMap: Record<LetterSpacingMode, string> = {
@@ -948,16 +948,16 @@ export function getAppearanceRuntimeStyles(settings: McqAppearanceSettings) {
         ? 'hover:-translate-y-0.5 hover:shadow-md'
         : settings.optionHoverEffect === 'slide'
           ? 'hover:translate-x-1'
-          : 'hover:ring-2 hover:ring-offset-1';
+          : 'hover:ring-2 hover:ring-indigo-400/45 hover:ring-offset-1';
 
   const tapClass =
     settings.reducedMotion || settings.tapFeedback === 'none'
       ? ''
       : settings.tapFeedback === 'scale'
         ? 'active:scale-[0.985]'
-        : settings.tapFeedback === 'subtle'
-          ? 'active:opacity-90'
-          : 'active:scale-[0.97]';
+        : settings.tapFeedback === 'ripple'
+          ? 'mcq-tap-ripple'
+          : 'active:opacity-90';
 
   return {
     questionBgResolved: resolveCardBg(settings.questionBg),
@@ -982,6 +982,8 @@ export function getAppearanceRuntimeStyles(settings: McqAppearanceSettings) {
     transitionDuration: settings.reducedMotion ? '0ms' : settings.smoothTransitions ? '200ms' : '80ms',
   };
 }
+
+export type AppearanceRuntimeStyles = ReturnType<typeof getAppearanceRuntimeStyles>;
 
 // Lightweight Web Audio feedback (zero external audio dependencies)
 export function playPracticeSound(type: 'select' | 'correct' | 'incorrect', enabled: boolean): void {
@@ -1114,13 +1116,49 @@ export function useMcqAppearance() {
   }, []);
 
   const updateSetting = useCallback((newSettings: Partial<McqAppearanceSettings>) => {
-    const touchedThemeKey = (Object.keys(newSettings) as (keyof McqAppearanceSettings)[]).some((k) =>
-      THEME_CUSTOMIZATION_KEYS.includes(k)
-    );
+    const keys = Object.keys(newSettings) as (keyof McqAppearanceSettings)[];
+    const touchedThemeKey = keys.some((k) => THEME_CUSTOMIZATION_KEYS.includes(k));
     if (touchedThemeKey) {
       setHasUserCustomizedTheme(true);
       setHasCustomThemeState(true);
     }
+
+    // Track animation keys touched by the user so Admin defaults blend cleanly with user choices
+    const animKeys = [
+      'smoothTransitions',
+      'reducedMotion',
+      'tapFeedback',
+      'selectionAnimation',
+      'correctRevealAnimation',
+      'wrongShakeAnimation',
+      'optionHoverEffect',
+      'explanationDisplayStyle',
+      'confettiEnabled',
+      'celebrationIntensity',
+    ];
+    const touchedAnim = keys.filter((k) => animKeys.includes(String(k)));
+    if (touchedAnim.length > 0 && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('aspirant_mcq_user_touched_anim_keys');
+        const set = new Set<string>(raw ? JSON.parse(raw) : []);
+        touchedAnim.forEach((k) => set.add(String(k)));
+        if (touchedAnim.includes('reducedMotion')) {
+          set.add('motionReducedMotion');
+          // Keep practiceMotion reducedMotion in sync
+          const mRaw = localStorage.getItem('aspirant_practice_motion_config');
+          const mObj = mRaw ? JSON.parse(mRaw) : { style: 'fade-scale', enable3dDepth: false, isFlashcardMode: false, reducedMotion: false };
+          mObj.reducedMotion = Boolean(newSettings.reducedMotion);
+          localStorage.setItem('aspirant_practice_motion_config', JSON.stringify(mObj));
+          window.dispatchEvent(new CustomEvent('aspirant_practice_motion_changed', { detail: mObj }));
+        }
+        const arr = Array.from(set);
+        localStorage.setItem('aspirant_mcq_user_touched_anim_keys', JSON.stringify(arr));
+        window.dispatchEvent(new CustomEvent('aspirant_mcq_user_touched_anim_changed', { detail: arr }));
+      } catch {
+        // ignore
+      }
+    }
+
     setSettingsState((prev) => {
       const updated = normalizeAppearanceSettings({ ...prev, ...newSettings });
       saveMcqAppearance(updated);
@@ -1133,6 +1171,12 @@ export function useMcqAppearance() {
   }, [updateSetting]);
 
   const resetToDefault = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('aspirant_mcq_user_touched_anim_keys');
+        window.dispatchEvent(new CustomEvent('aspirant_mcq_user_touched_anim_changed', { detail: [] }));
+      } catch {}
+    }
     const defId = getDefaultThemeId();
     if (defId) {
       const all = [...MCQ_APPEARANCE_PRESETS, ...getSavedCustomThemes()];
@@ -1152,6 +1196,12 @@ export function useMcqAppearance() {
   }, []);
 
   const resetFactoryDefault = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('aspirant_mcq_user_touched_anim_keys');
+        window.dispatchEvent(new CustomEvent('aspirant_mcq_user_touched_anim_changed', { detail: [] }));
+      } catch {}
+    }
     setDefaultThemeId(null);
     setDefaultThemeIdState(null);
     setHasUserCustomizedTheme(false);

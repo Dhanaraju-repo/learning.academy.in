@@ -722,6 +722,30 @@ export interface TranslationGlossaryItem {
   category?: string;
 }
 
+export type PracticeTransitionStyleAdmin = '3d-flip' | 'hero-slide' | 'fade-scale' | 'minimal';
+
+export interface PracticeAnimationAdminRule {
+  policyMode: 'default' | 'enforce';
+  questionTransitionStyle: PracticeTransitionStyleAdmin;
+  enable3dDepth: boolean;
+  smoothTransitions: boolean;
+  reducedMotion: boolean;
+  tapFeedback: 'scale' | 'ripple' | 'subtle' | 'none';
+  selectionAnimation: 'pop' | 'slide' | 'glow' | 'none';
+  correctRevealAnimation: 'pulse' | 'bounce' | 'glow' | 'none';
+  wrongShakeAnimation: boolean;
+  optionHoverEffect: 'none' | 'lift' | 'glow' | 'slide';
+  explanationDisplayStyle: 'card' | 'collapsible' | 'drawer';
+  confettiEnabled: boolean;
+  celebrationIntensity: 'subtle' | 'normal' | 'festive';
+}
+
+export interface PracticeAnimationAdminConfig {
+  defaults: PracticeAnimationAdminRule;
+  appOverrides: Record<string, Partial<PracticeAnimationAdminRule>>;
+  updatedAt?: string;
+}
+
 export interface AppState {
   apps: AppConfig[];
   questions: Question[];
@@ -734,6 +758,7 @@ export interface AppState {
   coupons: CouponCode[];
   paymentGatewayConfig?: PaymentGatewayConfig;
   mockTestAvailabilityConfig?: MockTestAvailabilityConfig;
+  practiceAnimationConfig?: PracticeAnimationAdminConfig;
   notifications?: NotificationItem[];
   purchases?: SubscriptionPurchase[];
   paymentHistory?: PaymentHistoryItem[];
@@ -759,7 +784,7 @@ export interface AuditLog {
   adminEmail: string;
   action: string; // e.g. "CREATE_POSTER", "DELETE_MCQ", "PUBLISH_MOCK_TEST"
   targetId: string;
-  targetType: 'poster' | 'coupon' | 'ca' | 'subscription' | 'mcq' | 'app' | 'notification' | 'mock_test' | 'carousel_config';
+  targetType: 'poster' | 'coupon' | 'ca' | 'subscription' | 'mcq' | 'app' | 'notification' | 'mock_test' | 'carousel_config' | 'practice_animation';
   timestamp: string;
   details?: string;
 }

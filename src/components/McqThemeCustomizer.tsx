@@ -23,6 +23,7 @@ import {
   Layers,
   X,
   Minus,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   useMcqAppearance,
@@ -60,6 +61,10 @@ import {
   playPracticeSound,
   triggerPracticeHaptic,
 } from '../lib/mcqAppearanceStore';
+import {
+  useResolvedPracticeAnimations,
+  clearUserTouchedAnimationKeys,
+} from '../lib/practiceAnimationConfig';
 import { PracticeAppearancePreview } from './PracticeAppearancePreview';
 
 type StudioTab = 'themes' | 'colors' | 'layout' | 'typography' | 'interactions' | 'effects' | 'preview';
@@ -67,6 +72,7 @@ type StudioTab = 'themes' | 'colors' | 'layout' | 'typography' | 'interactions' 
 interface McqThemeCustomizerProps {
   isCompact?: boolean;
   isDesktopMode?: boolean;
+  appId?: string;
 }
 
 interface ColorTokenConfig {
@@ -526,7 +532,7 @@ const ColorTokenEditor: React.FC<{
   );
 };
 
-export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompact = false, isDesktopMode = false }) => {
+export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompact = false, isDesktopMode = false, appId }) => {
   const {
     settings,
     updateSetting,
@@ -545,6 +551,14 @@ export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompac
     exportAppearanceJson,
     importAppearanceJson,
   } = useMcqAppearance();
+
+  const {
+    appearance: effectiveAppearance,
+    isAdminEnforced,
+    prefersReducedMotion,
+  } = useResolvedPracticeAnimations(appId);
+
+  const previewSettings = isAdminEnforced || prefersReducedMotion ? effectiveAppearance : settings;
 
   const [studioTab, setStudioTab] = useState<StudioTab>('themes');
   const [studioBackdrop, setStudioBackdrop] = useState<'lavender' | 'sky' | 'mint' | 'champagne' | 'rose'>('lavender');
@@ -1753,7 +1767,32 @@ export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompac
           {/* ===================================================== */}
           {studioTab === 'interactions' && (
             <div className="space-y-3.5">
-              <div className="p-3 sm:p-4 rounded-xl border border-indigo-200/90 bg-gradient-to-br from-[#EFF3FF] via-[#EDE9FF] to-[#E8F1FF] space-y-3.5">
+              {(isAdminEnforced || prefersReducedMotion) && (
+                <div className="p-3 rounded-xl border border-indigo-300 bg-indigo-50/90 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-950">
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0" />
+                    {isAdminEnforced
+                      ? 'Admin Animation Policy is active for this exam app — Admin-enforced transition & feedback rules override custom toggles during practice.'
+                      : 'System Reduced Motion is enabled on your device — visual motion effects are softened automatically.'}
+                  </span>
+                </div>
+              )}
+              {!isAdminEnforced && (
+                <div className="px-3 py-2 rounded-xl border border-indigo-200/80 bg-[#EFF3FF]/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-indigo-900">
+                  <span>Customizing your personal MCQ interaction &amp; animation preferences.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearUserTouchedAnimationKeys();
+                      notify('Synced animations back to Admin & app defaults');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 font-bold text-indigo-700 cursor-pointer"
+                  >
+                    Use Admin Defaults
+                  </button>
+                </div>
+              )}
+              <div className={`p-3 sm:p-4 rounded-xl border border-indigo-200/90 bg-gradient-to-br from-[#EFF3FF] via-[#EDE9FF] to-[#E8F1FF] space-y-3.5 ${isAdminEnforced ? 'opacity-65 pointer-events-none' : ''}`}>
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                   <SegmentedControl<TapFeedbackStyle>
                     label="Tap Feedback Style"
@@ -1936,6 +1975,16 @@ export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompac
           {/* ===================================================== */}
           {studioTab === 'effects' && (
             <div className="space-y-3.5">
+              {(isAdminEnforced || prefersReducedMotion) && (
+                <div className="p-3 rounded-xl border border-indigo-300 bg-indigo-50/90 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-950">
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0" />
+                    {isAdminEnforced
+                      ? 'Admin Animation Policy is active — Smooth Transitions, Confetti, Celebration Intensity & Reduced Motion follow Admin rules during practice.'
+                      : 'System Reduced Motion is enabled — animations are automatically minimized.'}
+                  </span>
+                </div>
+              )}
               <div className="p-3 sm:p-4 rounded-xl border border-indigo-200/90 bg-gradient-to-br from-[#EFF3FF] via-[#EDE9FF] to-[#E8F1FF] space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <SegmentedControl<BackgroundPattern>
@@ -2041,7 +2090,7 @@ export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompac
           {/* ===================================================== */}
           {studioTab === 'preview' && (
             <div data-practice-appearance-zone="true" className={isDesktopMode ? 'w-full max-w-4xl mx-auto' : 'max-w-2xl mx-auto'}>
-              <PracticeAppearancePreview settings={settings} />
+              <PracticeAppearancePreview settings={previewSettings} />
             </div>
           )}
         </div>
@@ -2049,7 +2098,7 @@ export const McqThemeCustomizer: React.FC<McqThemeCustomizerProps> = ({ isCompac
         {/* RIGHT STICKY LIVE PREVIEW PANE (Visible beside controls on Desktop when not in dedicated Preview tab) */}
         {studioTab !== 'preview' && (
           <div data-practice-appearance-zone="true" className="lg:col-span-5 lg:sticky lg:top-0">
-            <PracticeAppearancePreview settings={settings} compact />
+            <PracticeAppearancePreview settings={previewSettings} compact />
           </div>
         )}
       </div>

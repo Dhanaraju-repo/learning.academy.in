@@ -246,10 +246,10 @@ export function BilingualQuestionStem({
     ? { padding: rt.questionPaddingCss }
     : undefined;
   const padClass = compact
-    ? 'px-3.5 py-2.5 sm:px-4 sm:py-3'
+    ? 'px-3 py-2 sm:px-3.5 sm:py-2.5'
     : rt
       ? ''
-      : 'px-4 py-3.5 sm:px-5 sm:py-4';
+      : 'px-3.5 py-2.5 sm:px-4 sm:py-3';
 
   const textAlignmentClass = appearance?.questionAlignment === 'center' ? 'text-center' : 'text-left';
 
@@ -273,9 +273,13 @@ export function BilingualQuestionStem({
       appearance.showMarksAndLabels ||
       (appearance.showQuestionMetadata && metaLabel));
 
+  const transitionClass = appearance?.reducedMotion
+    ? 'transition-none'
+    : 'transition-[background-color,border-color,box-shadow,color]';
+
   return (
     <div
-      className={`w-full overflow-hidden relative transition-all ${!hasAppearance ? 'rounded-2xl border border-slate-200 bg-white shadow-2xs' : ''} ${className}`}
+      className={`w-full overflow-hidden relative ${transitionClass} ${!hasAppearance ? 'rounded-2xl border border-slate-200 bg-white shadow-2xs' : ''} ${className}`}
       style={
         hasAppearance && appearance && rt
           ? {
@@ -303,10 +307,10 @@ export function BilingualQuestionStem({
         />
       )}
 
-      {/* Optional Compact Top Metadata Strip when appearance header controls place Q# / Marks / Bookmark inside card */}
-      {(inlineHeaderVisible || onToggleBookmark) && (
+      {/* Optional Compact Top Metadata Strip ONLY when appearance header controls place Q# / Marks / Metadata inside card */}
+      {inlineHeaderVisible && (
         <div
-          className="flex items-center justify-between gap-2 px-3.5 sm:px-5 py-2 border-b text-[11px] sm:text-xs font-semibold"
+          className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-1.5 border-b text-[11px] sm:text-xs font-semibold"
           style={{
             borderColor: cardDividerColor,
             background: isDarkSurface ? 'rgba(0,0,0,0.14)' : 'rgba(15,23,42,0.03)',
@@ -327,28 +331,6 @@ export function BilingualQuestionStem({
               <span className="opacity-85 truncate max-w-[220px] sm:max-w-md">{metaLabel}</span>
             )}
           </div>
-
-          {onToggleBookmark && (
-            <button
-              type="button"
-              onClick={onToggleBookmark}
-              title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
-              className="p-1.5 rounded-lg border transition-all active:scale-95 cursor-pointer shrink-0"
-              style={{
-                background: isBookmarked
-                  ? appearance?.bookmarkColor || '#f59e0b'
-                  : isDarkSurface
-                    ? 'rgba(255,255,255,0.14)'
-                    : 'rgba(255,255,255,0.85)',
-                borderColor: isBookmarked
-                  ? appearance?.bookmarkColor || '#f59e0b'
-                  : cardDividerColor,
-                color: isBookmarked ? '#0f172a' : appearance?.questionText || '#475569',
-              }}
-            >
-              {isBookmarked ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-            </button>
-          )}
         </div>
       )}
 
@@ -365,7 +347,7 @@ export function BilingualQuestionStem({
           }}
         >
           <div
-            className={`flex items-center gap-2 mb-1.5 text-[11px] font-semibold ${
+            className={`flex items-center gap-2 mb-1 min-h-[28px] text-[11px] font-semibold ${
               appearance?.questionAlignment === 'center' ? 'justify-center' : 'justify-between'
             }`}
             style={{
@@ -398,7 +380,7 @@ export function BilingualQuestionStem({
 
         {/* RIGHT PANEL — CONFIGURED SECONDARY LANGUAGE */}
         <div
-          className={`${padClass} ${textAlignmentClass} min-w-0`}
+          className={`${padClass} ${textAlignmentClass} relative min-w-0`}
           style={{
             ...(padStyle || {}),
             background: hasAppearance
@@ -410,8 +392,10 @@ export function BilingualQuestionStem({
           }}
         >
           <div
-            className={`flex items-center gap-2 mb-1.5 text-[11px] font-semibold ${
-              appearance?.questionAlignment === 'center' ? 'justify-center' : 'justify-between'
+            className={`relative flex items-center gap-2 mb-1 min-h-[28px] text-[11px] font-semibold ${
+              appearance?.questionAlignment === 'center'
+                ? `justify-center ${onToggleBookmark ? 'px-8' : ''}`
+                : 'justify-between'
             }`}
             style={{
               color: appearance
@@ -421,9 +405,34 @@ export function BilingualQuestionStem({
                 : '#3730a3',
             }}
           >
-            <span>
+            <span className="truncate">
               {pair.secondaryLang.nativeName} · {pair.secondaryLang.name}
             </span>
+
+            {onToggleBookmark && (
+              <button
+                type="button"
+                onClick={onToggleBookmark}
+                title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                aria-label={isBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                className={`${
+                  appearance?.questionAlignment === 'center' ? 'absolute right-0 top-1/2 -translate-y-1/2' : 'shrink-0'
+                } h-7 w-7 rounded-lg border flex items-center justify-center transition-[transform,background-color,border-color,color] duration-150 active:scale-95 cursor-pointer`}
+                style={{
+                  background: isBookmarked
+                    ? appearance?.bookmarkColor || '#f59e0b'
+                    : isDarkSurface
+                      ? 'rgba(255,255,255,0.14)'
+                      : 'rgba(255,255,255,0.9)',
+                  borderColor: isBookmarked
+                    ? appearance?.bookmarkColor || '#f59e0b'
+                    : cardDividerColor,
+                  color: isBookmarked ? '#0f172a' : appearance?.questionText || '#475569',
+                }}
+              >
+                {isBookmarked ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+              </button>
+            )}
           </div>
 
           {pair.secondary.isQuestionAvailable ? (
@@ -491,6 +500,8 @@ export function BilingualOptionRow({
   testId,
   appearance,
   appearanceRt,
+  entryIndex,
+  animateFeedback = true,
 }: {
   optKey: 'A' | 'B' | 'C' | 'D';
   englishText: string;
@@ -510,6 +521,8 @@ export function BilingualOptionRow({
   testId?: string;
   appearance?: McqAppearanceSettings;
   appearanceRt?: AppearanceRuntimeStyles;
+  entryIndex?: number;
+  animateFeedback?: boolean;
 }) {
   const rt = useMemo(
     () => appearanceRt || (appearance ? getAppearanceRuntimeStyles(appearance) : undefined),
@@ -647,11 +660,39 @@ export function BilingualOptionRow({
     }
   }
 
-  const innerPadClass = compact ? 'px-2.5 py-2' : rt ? '' : 'px-3 py-2.5 sm:px-3.5 sm:py-3';
+  const isReducedMotion = Boolean(appearance?.reducedMotion);
+  const innerPadClass = compact ? 'px-2.5 py-1.5' : rt ? '' : 'px-3 py-2 sm:px-3.5 sm:py-2.5';
   const innerPadStyle = rt && !compact ? { padding: rt.optionPaddingCss } : undefined;
   const interactionClasses = disabled
     ? 'cursor-default'
-    : `cursor-pointer ${rt ? `${rt.hoverClass} ${rt.tapClass}` : 'hover:brightness-[0.985] active:scale-[0.998]'}`;
+    : `cursor-pointer ${rt ? `${rt.hoverClass} ${rt.tapClass}` : 'hover:brightness-[0.985] active:scale-[0.99]'}`;
+
+  // Determine subtle GPU-composited state feedback animation class (without remounting DOM nodes)
+  let feedbackAnimClass = '';
+  if (animateFeedback && !isReducedMotion) {
+    if (hasAnswered && revealAnswers) {
+      if (isSelected && !isCorrect && appearance?.wrongShakeAnimation) {
+        feedbackAnimClass = 'mcq-anim-wrong-shake';
+      } else if (isCorrect) {
+        const rev = appearance?.correctRevealAnimation || 'pulse';
+        if (rev === 'pulse') feedbackAnimClass = 'mcq-anim-correct-pulse';
+        else if (rev === 'bounce') feedbackAnimClass = 'mcq-anim-correct-bounce';
+      }
+    } else if (isSelected) {
+      const selAnim = appearance?.selectionAnimation || 'pop';
+      if (selAnim === 'pop') feedbackAnimClass = 'mcq-anim-pop';
+      else if (selAnim === 'slide') feedbackAnimClass = 'mcq-anim-slide';
+    }
+  }
+
+  const entryAnimClass =
+    animateFeedback && !isReducedMotion && typeof entryIndex === 'number'
+      ? `mcq-option-enter mcq-option-enter-${Math.min(4, Math.max(1, entryIndex + 1))}`
+      : '';
+
+  const transitionClass = isReducedMotion
+    ? 'transition-none'
+    : 'transition-[transform,background-color,border-color,box-shadow,color]';
 
   const optionTextMergedStyle: React.CSSProperties = {
     ...(textStyle || {}),
@@ -665,13 +706,13 @@ export function BilingualOptionRow({
       : {}),
   };
 
-  return (
+  const buttonEl = (
     <button
       type="button"
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className={`group w-full text-left transition-all overflow-hidden ${interactionClasses}`}
+      className={`group w-full text-left overflow-hidden ${transitionClass} ${interactionClasses} ${feedbackAnimClass}`}
       style={{
         background: containerBg,
         color: rowTextColor,
@@ -762,6 +803,8 @@ export function BilingualOptionRow({
       </div>
     </button>
   );
+
+  return entryAnimClass ? <div className={entryAnimClass}>{buttonEl}</div> : buttonEl;
 }
 
 /**
@@ -841,9 +884,13 @@ export function BilingualExplanationBlock({
       : {}),
   };
 
+  const expTransitionClass = appearance?.reducedMotion
+    ? 'transition-none'
+    : 'transition-[background-color,border-color,box-shadow,color]';
+
   return (
     <div
-      className={`w-full overflow-hidden transition-all ${!hasAppearance ? 'rounded-2xl border border-slate-200 bg-white shadow-2xs' : ''} ${className}`}
+      className={`w-full overflow-hidden ${expTransitionClass} ${!hasAppearance ? 'rounded-2xl border border-slate-200 bg-white shadow-2xs' : ''} ${className}`}
       style={
         hasAppearance && appearance && rt
           ? {
@@ -862,7 +909,7 @@ export function BilingualExplanationBlock({
     >
       {!hideHeader && (
         <div
-          className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
+          className="px-3.5 py-2 border-b flex items-center justify-between gap-2"
           style={{
             borderColor: dividerColor,
             background: hasAppearance
@@ -947,7 +994,7 @@ export function BilingualExplanationBlock({
             >
               {/* English Paragraph i (Left) */}
               <div
-                className={`p-3.5 sm:p-4 ${vDividerClass} min-w-0`}
+                className={`p-3 sm:p-3.5 ${vDividerClass} min-w-0`}
                 style={{
                   borderColor: dividerColor,
                   background: hasAppearance ? 'transparent' : '#ffffff',
@@ -989,7 +1036,7 @@ export function BilingualExplanationBlock({
 
               {/* Translated Paragraph i (Right) */}
               <div
-                className="p-3.5 sm:p-4 min-w-0"
+                className="p-3 sm:p-3.5 min-w-0"
                 style={{
                   background: hasAppearance
                     ? isDarkExplanation
@@ -1042,6 +1089,55 @@ export function BilingualExplanationBlock({
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Clean bilingual skeleton placeholder for slow-loading question states.
+ * Respects reducedMotion automatically.
+ */
+export function BilingualMcqSkeleton({
+  reducedMotion = false,
+  className = '',
+}: {
+  reducedMotion?: boolean;
+  className?: string;
+}) {
+  const pulse = reducedMotion ? '' : 'animate-pulse';
+  return (
+    <div className={`w-full space-y-3 ${className}`} aria-busy="true" aria-label="Loading question">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+          <div className="p-4 space-y-2.5">
+            <div className={`h-3 w-20 rounded bg-slate-200 ${pulse}`} />
+            <div className={`h-4 w-full rounded bg-slate-200/80 ${pulse}`} />
+            <div className={`h-4 w-4/5 rounded bg-slate-200/80 ${pulse}`} />
+          </div>
+          <div className="p-4 space-y-2.5 bg-slate-50/70">
+            <div className={`h-3 w-24 rounded bg-indigo-100 ${pulse}`} />
+            <div className={`h-4 w-full rounded bg-slate-200/75 ${pulse}`} />
+            <div className={`h-4 w-3/4 rounded bg-slate-200/75 ${pulse}`} />
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2 shadow-2xs">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="rounded-xl border border-slate-200/80 overflow-hidden grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200/70"
+          >
+            <div className="p-3 flex items-center gap-2.5">
+              <div className={`w-6 h-6 rounded-lg bg-slate-200 shrink-0 ${pulse}`} />
+              <div className={`h-3.5 w-3/4 rounded bg-slate-200/80 ${pulse}`} />
+            </div>
+            <div className="p-3 bg-slate-50/60 flex items-center">
+              <div className={`h-3.5 w-2/3 rounded bg-slate-200/75 ${pulse}`} />
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

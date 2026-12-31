@@ -604,77 +604,233 @@ html.high-contrast-text {
   will-change: transform, opacity;
 }
 
-/* 4. Staggered Card Cascade inside opened screens */
-.screen-open-combo > div > *:nth-child(1),
-.screen-open-combo-back > div > *:nth-child(1),
-.screen-open-combo .grid > *:nth-child(1),
-.screen-open-combo-back .grid > *:nth-child(1),
-.animate-in .grid > *:nth-child(1) {
+/* 4. Staggered Card Cascade inside opened screens (isolated from interactive MCQ stages to prevent re-animation) */
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(1),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(1),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(1),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(1),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(1) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
 }
 
-.screen-open-combo > div > *:nth-child(2),
-.screen-open-combo-back > div > *:nth-child(2),
-.screen-open-combo .grid > *:nth-child(2),
-.screen-open-combo-back .grid > *:nth-child(2),
-.animate-in .grid > *:nth-child(2) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(2),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(2),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(2),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(2),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(2) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 35ms both;
 }
 
-.screen-open-combo > div > *:nth-child(3),
-.screen-open-combo-back > div > *:nth-child(3),
-.screen-open-combo .grid > *:nth-child(3),
-.screen-open-combo-back .grid > *:nth-child(3),
-.animate-in .grid > *:nth-child(3) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(3),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(3),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(3),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(3),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(3) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
 }
 
-.screen-open-combo > div > *:nth-child(4),
-.screen-open-combo-back > div > *:nth-child(4),
-.screen-open-combo .grid > *:nth-child(4),
-.screen-open-combo-back .grid > *:nth-child(4),
-.animate-in .grid > *:nth-child(4) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(4),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(4),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(4),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(4),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(4) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 105ms both;
 }
 
-.screen-open-combo > div > *:nth-child(5),
-.screen-open-combo-back > div > *:nth-child(5),
-.screen-open-combo .grid > *:nth-child(5),
-.screen-open-combo-back .grid > *:nth-child(5),
-.animate-in .grid > *:nth-child(5) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(5),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(5),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(5),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(5),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(5) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
 }
 
-.screen-open-combo > div > *:nth-child(6),
-.screen-open-combo-back > div > *:nth-child(6),
-.screen-open-combo .grid > *:nth-child(6),
-.screen-open-combo-back .grid > *:nth-child(6),
-.animate-in .grid > *:nth-child(6) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(6),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(6),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(6),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(6),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(6) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 175ms both;
 }
 
-.screen-open-combo > div > *:nth-child(7),
-.screen-open-combo-back > div > *:nth-child(7),
-.screen-open-combo .grid > *:nth-child(7),
-.screen-open-combo-back .grid > *:nth-child(7),
-.animate-in .grid > *:nth-child(7) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(7),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(7),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(7),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(7),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(7) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 210ms both;
 }
 
-.screen-open-combo > div > *:nth-child(8),
-.screen-open-combo-back > div > *:nth-child(8),
-.screen-open-combo .grid > *:nth-child(8),
-.screen-open-combo-back .grid > *:nth-child(8),
-.animate-in .grid > *:nth-child(8) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(8),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(8),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(8),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(8),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(8) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 245ms both;
 }
 
-.screen-open-combo > div > *:nth-child(n+9),
-.screen-open-combo-back > div > *:nth-child(n+9),
-.screen-open-combo .grid > *:nth-child(n+9),
-.screen-open-combo-back .grid > *:nth-child(n+9),
-.animate-in .grid > *:nth-child(n+9) {
+.screen-open-combo:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(n+9),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) > div:not([data-practice-appearance-zone="true"]) > *:nth-child(n+9),
+.screen-open-combo:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(n+9),
+.screen-open-combo-back:not([data-practice-appearance-zone="true"]) .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(n+9),
+.animate-in .grid:not([data-mcq-stage-grid="true"]) > *:nth-child(n+9) {
   animation: cardCascadeEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+}
+
+/* ======================================================== */
+/* 5. MCQ PRACTICE GPU-COMPOSITED TRANSITIONS & FEEDBACK    */
+/* ======================================================== */
+@keyframes mcqOptionEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mcqSelectionPop {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  45% {
+    transform: scale3d(1.015, 1.015, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes mcqSelectionSlide {
+  0% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  55% {
+    transform: translate3d(3px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mcqCorrectPulse {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  45% {
+    transform: scale3d(1.013, 1.013, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes mcqCorrectBounce {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  35% {
+    transform: scale3d(1.022, 1.022, 1);
+  }
+  70% {
+    transform: scale3d(0.994, 0.994, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes mcqWrongShake {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  36% {
+    transform: translate3d(5px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-3px, 0, 0);
+  }
+  72% {
+    transform: translate3d(3px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mcqExplanationEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mcqExplanationDrawerEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.mcq-option-enter {
+  animation: mcqOptionEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mcq-option-enter-1 { animation-delay: 15ms; }
+.mcq-option-enter-2 { animation-delay: 35ms; }
+.mcq-option-enter-3 { animation-delay: 55ms; }
+.mcq-option-enter-4 { animation-delay: 75ms; }
+
+.mcq-anim-pop {
+  animation: mcqSelectionPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcq-anim-slide {
+  animation: mcqSelectionSlide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcq-anim-correct-pulse {
+  animation: mcqCorrectPulse 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcq-anim-correct-bounce {
+  animation: mcqCorrectBounce 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcq-anim-wrong-shake {
+  animation: mcqWrongShake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.mcq-tap-ripple {
+  position: relative;
+}
+.mcq-tap-ripple:active:not(:disabled) {
+  transform: scale3d(0.99, 0.99, 1);
+  filter: brightness(0.97);
+}
+
+.mcq-explanation-enter {
+  animation: mcqExplanationEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mcq-explanation-drawer-enter {
+  animation: mcqExplanationDrawerEnter 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -685,9 +841,18 @@ html.high-contrast-text {
   .screen-open-combo-back > div > *,
   .screen-open-combo .grid > *,
   .screen-open-combo-back .grid > *,
-  .animate-in .grid > * {
+  .animate-in .grid > *,
+  .mcq-option-enter,
+  .mcq-anim-pop,
+  .mcq-anim-slide,
+  .mcq-anim-correct-pulse,
+  .mcq-anim-correct-bounce,
+  .mcq-anim-wrong-shake,
+  .mcq-explanation-enter,
+  .mcq-explanation-drawer-enter {
     animation: none !important;
     transform: none !important;
+    transition: none !important;
   }
 }
 

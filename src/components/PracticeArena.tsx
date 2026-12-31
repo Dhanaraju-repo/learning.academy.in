@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { Question, AppConfig } from '../types';
 import { 
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ArrowLeft, RotateCcw, 
@@ -11,7 +11,7 @@ import {
   Info, Clock, Languages, X, Type, Grid3X3,
   Smartphone, Tablet, Laptop, Monitor,
   BookOpen, Eye, EyeOff, Rotate3d,
-  Bookmark, BookmarkCheck, Palette
+  Palette
 } from 'lucide-react';
 import { isBookmarked, toggleBookmarkMCQ, fetchBookmarks } from '../services/bookmarkService';
 import { recordLeaderboardActivity } from '../services/leaderboardService';
@@ -57,19 +57,13 @@ import {
   FONT_PRESETS 
 } from '../lib/fontSettings';
 import {
-  useMcqAppearance,
-  getAppearanceRuntimeStyles,
   colorWithAlpha,
   isAppearanceColorDark,
   playPracticeSound,
   triggerPracticeHaptic,
 } from '../lib/mcqAppearanceStore';
-import { 
-  getSavedMotionConfig, 
-  saveMotionConfig, 
-  getQuestionMotionVariants, 
-  PracticeMotionConfig 
-} from '../utils/practiceMotion';
+import { useResolvedPracticeAnimations } from '../lib/practiceAnimationConfig';
+import { getQuestionMotionVariants } from '../utils/practiceMotion';
 import { perfMonitor } from '../utils/performanceMonitor';
 import PracticeMotionModal from './PracticeMotionModal';
 import {
@@ -81,6 +75,7 @@ import {
 } from '../lib/examLanguages';
 import {
   BilingualExplanationBlock,
+  BilingualMcqSkeleton,
   BilingualOptionRow,
   BilingualPairLabel,
   BilingualQuestionStem,
@@ -251,14 +246,22 @@ export class RightAnswerBurstManager {
     }
   }
 
-  static trigger(eventOrX?: React.MouseEvent | number, clientYParam?: number) {
+  static trigger(
+    eventOrX?: React.MouseEvent | number,
+    clientYParam?: number,
+    intensity: 'subtle' | 'normal' | 'festive' = 'normal'
+  ) {
     // 1. Immediately cancel any active animation or timers to prevent overlap or lingering
     this.stopAndClean();
 
-    // 2. Start exact 1.5s (1500ms) timer immediately when the user selects the correct option
+    const cleanupMs = intensity === 'subtle' ? 1050 : intensity === 'festive' ? 1600 : 1450;
+    const primaryCount = intensity === 'subtle' ? 28 : intensity === 'festive' ? 85 : 55;
+    const subCount = intensity === 'subtle' ? 0 : intensity === 'festive' ? 45 : 28;
+
+    // 2. Start exact timer immediately when the user selects the correct option
     this.cleanupTimer = setTimeout(() => {
       RightAnswerBurstManager.stopAndClean();
-    }, 1500);
+    }, cleanupMs);
 
     try {
       let originX = 0.5;
@@ -275,40 +278,42 @@ export class RightAnswerBurstManager {
       const activeConfetti = typeof confetti === 'function' ? confetti : (confetti as any)?.default;
       if (!activeConfetti || typeof activeConfetti !== 'function') return;
 
-      // 1. Vibrant balloon pop burst (Existing design & visual effects preserved)
+      // 1. Balloon pop burst tuned by celebrationIntensity
       activeConfetti({
-        particleCount: 65,
-        spread: 75,
+        particleCount: primaryCount,
+        spread: intensity === 'subtle' ? 52 : intensity === 'festive' ? 85 : 70,
         origin: { x: originX, y: originY },
         colors: ['#10b981', '#06b6d4', '#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6', '#fbbf24', '#f43f5e'],
-        scalar: 1.25,
+        scalar: intensity === 'subtle' ? 0.95 : intensity === 'festive' ? 1.3 : 1.15,
         shapes: ['circle', 'square'],
-        ticks: 200,
-        gravity: 0.85,
-        startVelocity: 32,
+        ticks: intensity === 'subtle' ? 130 : 190,
+        gravity: 0.9,
+        startVelocity: intensity === 'subtle' ? 24 : 32,
       });
 
-      // 2. Twin upward balloon burst fireworks (Tracked with subBurstTimer)
-      this.subBurstTimer = setTimeout(() => {
-        try {
-          activeConfetti({
-            particleCount: 35,
-            angle: 60,
-            spread: 60,
-            origin: { x: Math.max(0.05, originX - 0.1), y: originY },
-            colors: ['#34d399', '#38bdf8', '#fb923c', '#e879f9'],
-            scalar: 1.1,
-          });
-          activeConfetti({
-            particleCount: 35,
-            angle: 120,
-            spread: 60,
-            origin: { x: Math.min(0.95, originX + 0.1), y: originY },
-            colors: ['#4ade80', '#a855f7', '#f43f5e', '#facc15'],
-            scalar: 1.1,
-          });
-        } catch (e) {}
-      }, 120);
+      // 2. Twin upward balloon burst fireworks for normal/festive intensity
+      if (subCount > 0) {
+        this.subBurstTimer = setTimeout(() => {
+          try {
+            activeConfetti({
+              particleCount: subCount,
+              angle: 60,
+              spread: 58,
+              origin: { x: Math.max(0.05, originX - 0.1), y: originY },
+              colors: ['#34d399', '#38bdf8', '#fb923c', '#e879f9'],
+              scalar: intensity === 'festive' ? 1.2 : 1.05,
+            });
+            activeConfetti({
+              particleCount: subCount,
+              angle: 120,
+              spread: 58,
+              origin: { x: Math.min(0.95, originX + 0.1), y: originY },
+              colors: ['#4ade80', '#a855f7', '#f43f5e', '#facc15'],
+              scalar: intensity === 'festive' ? 1.2 : 1.05,
+            });
+          } catch (e) {}
+        }, 120);
+      }
     } catch (err) {
       // ignore
     }
@@ -505,8 +510,13 @@ export default function PracticeArena({
 }: PracticeArenaProps) {
   // MCQ Font Size scaling style hook
   const { scaledTextStyle } = useMcqFontSize();
-  // MCQ Appearance customization hook
-  const { settings: appearance } = useMcqAppearance();
+  // Unified Practice Appearance & Animation hook (merges Admin policy + User customization + OS reduced motion)
+  const {
+    appearance,
+    appearanceRt,
+    motion: motionConfig,
+    updateMotion,
+  } = useResolvedPracticeAnimations(activeApp?.id);
 
   // Exam's supported languages (e.g. AP -> EN + Telugu, Central -> EN + Hindi, Other States -> EN + Mother Tongue)
   const supportedLanguages = useMemo(() => getSupportedLanguagesForApp(activeApp), [activeApp]);
@@ -736,19 +746,9 @@ export default function PracticeArena({
   }, []);
 
 
-  // New features matching screenshot
-
-  const [isExplanationCollapsed, setIsExplanationCollapsed] = useState(!appearance.autoShowExplanation);
-  const [wrongShakeTick, setWrongShakeTick] = useState(0);
+  // Per-question explanation expand/collapse state (eliminates post-render useEffect([currentIdx]) flashes)
+  const [explanationToggledByQId, setExplanationToggledByQId] = useState<Record<string, boolean>>({});
   const autoAdvanceTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setIsExplanationCollapsed(!appearance.autoShowExplanation);
-    if (autoAdvanceTimerRef.current) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = null;
-    }
-  }, [currentIdx, appearance.autoShowExplanation]);
 
   useEffect(() => {
     return () => {
@@ -758,8 +758,7 @@ export default function PracticeArena({
     };
   }, []);
 
-  // Motion & 3D Flashcard Settings
-  const [motionConfig, setMotionConfig] = useState<PracticeMotionConfig>(getSavedMotionConfig);
+  // Motion & 3D Flashcard Studio Modal state
   const [isMotionModalOpen, setIsMotionModalOpen] = useState<boolean>(false);
   const [isCardFlipped, setIsCardFlipped] = useState<boolean>(false);
 
@@ -793,27 +792,6 @@ export default function PracticeArena({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isPaletteOpen, isMotionModalOpen, isFlagModalOpen]);
-
-  useEffect(() => {
-    const handleMotionChange = (e: any) => {
-      if (e?.detail) {
-        setMotionConfig(e.detail);
-      } else {
-        setMotionConfig(getSavedMotionConfig());
-      }
-    };
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'aspirant_practice_motion_config') {
-        setMotionConfig(getSavedMotionConfig());
-      }
-    };
-    window.addEventListener('aspirant_practice_motion_changed' as any, handleMotionChange);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      window.removeEventListener('aspirant_practice_motion_changed' as any, handleMotionChange);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
 
   // Screen View Size Setting (Small, Medium, Large, XL)
   const [screenSize, setScreenSize] = useState<ScreenSize>(() => {
@@ -857,11 +835,12 @@ export default function PracticeArena({
 
   const currentScreenConfig = SCREEN_SIZE_CONFIGS[screenSize] || SCREEN_SIZE_CONFIGS.large;
 
-  // Reset flashcard side on index change, and clean up any active burst animation
+  // Clean up burst animation timers and particles when leaving screen / unmounting
   useEffect(() => {
-    RightAnswerBurstManager.stopAndClean();
-    setIsCardFlipped(false);
-  }, [currentIdx]);
+    return () => {
+      RightAnswerBurstManager.stopAndClean();
+    };
+  }, []);
 
   // Clean up burst animation timers and particles when leaving screen / unmounting
   useEffect(() => {
@@ -1013,13 +992,15 @@ export default function PracticeArena({
       playPracticeSound('correct', appearance.soundEffects);
       triggerPracticeHaptic('correct', appearance.hapticFeedback);
       if (appearance.confettiEnabled && !appearance.reducedMotion) {
-        RightAnswerBurstManager.trigger(clickX, clickY);
+        RightAnswerBurstManager.trigger(clickX, clickY, appearance.celebrationIntensity);
       }
       if (appearance.autoAdvance && safeIdx < activeQuestions.length - 1) {
         if (autoAdvanceTimerRef.current) {
           window.clearTimeout(autoAdvanceTimerRef.current);
         }
         autoAdvanceTimerRef.current = window.setTimeout(() => {
+          RightAnswerBurstManager.stopAndClean();
+          setIsCardFlipped(false);
           setSlideDir(1);
           setCurrentIdx(prev => Math.min(activeQuestions.length - 1, prev + 1));
         }, appearance.autoAdvanceDelayMs);
@@ -1027,9 +1008,6 @@ export default function PracticeArena({
     } else {
       playPracticeSound('incorrect', appearance.soundEffects);
       triggerPracticeHaptic('incorrect', appearance.hapticFeedback);
-      if (appearance.wrongShakeAnimation && !appearance.reducedMotion) {
-        setWrongShakeTick(t => t + 1);
-      }
       RightAnswerBurstManager.stopAndClean();
     }
     onQuestionAnswered?.(qId, opt, !!isCorrect);
@@ -1127,6 +1105,29 @@ export default function PracticeArena({
   // Performance benchmarking refs for 100 navigations (P50/P95)
   const navTimingsRef = useRef<number[]>([]);
 
+  const navigateToQuestion = useCallback(
+    (targetIdx: number) => {
+      if (activeQuestions.length === 0) return;
+      const clamped = Math.max(0, Math.min(activeQuestions.length - 1, targetIdx));
+      if (autoAdvanceTimerRef.current) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
+      RightAnswerBurstManager.stopAndClean();
+      setIsCardFlipped(false);
+
+      const targetQ = activeQuestions[clamped];
+      if (targetQ?.imageUrl) {
+        const img = new Image();
+        img.src = targetQ.imageUrl;
+      }
+
+      setSlideDir(clamped >= safeIdx ? 1 : -1);
+      setCurrentIdx(clamped);
+    },
+    [activeQuestions, safeIdx]
+  );
+
   const handleNext = () => {
     const tStart = performance.now();
     if (safeIdx < activeQuestions.length - 1) {
@@ -1138,8 +1139,7 @@ export default function PracticeArena({
       }
       perfMonitor.recordPreload(performance.now() - tPreloadStart);
 
-      setSlideDir(1);
-      setCurrentIdx(safeIdx + 1);
+      navigateToQuestion(safeIdx + 1);
 
       requestAnimationFrame(() => {
         const tDuration = performance.now() - tStart;
@@ -1161,8 +1161,7 @@ export default function PracticeArena({
       }
       perfMonitor.recordPreload(performance.now() - tPreloadStart);
 
-      setSlideDir(-1);
-      setCurrentIdx(safeIdx - 1);
+      navigateToQuestion(safeIdx - 1);
 
       requestAnimationFrame(() => {
         const tDuration = performance.now() - tStart;
@@ -1390,18 +1389,21 @@ export default function PracticeArena({
     );
   }
 
-  // Safety check: if currentQ is missing
+  // Safety check: if currentQ is missing, render clean bilingual skeleton + Back option
   if (!currentQ) {
     return (
-      <div className="bg-white rounded-3xl p-8 max-w-lg mx-auto text-center border-2 border-slate-300 shadow-md space-y-4 my-8">
-        <div className="h-12 w-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto text-xl font-bold">
-          <AlertCircle className="h-6 w-6" />
+      <div className="max-w-4xl mx-auto my-6 space-y-4 px-2">
+        <div className="flex items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-4.5 w-4.5 text-amber-600 shrink-0" />
+            <div>
+              <h3 className="text-sm font-black text-slate-900">Preparing Questions</h3>
+              <p className="text-xs text-slate-500 font-medium">Loading MCQ questions and bilingual notes...</p>
+            </div>
+          </div>
+          <BackButton onClick={onBackToHome} label="Back" variant="dark" size="sm" />
         </div>
-        <div className="space-y-1">
-          <h3 className="text-base font-black text-slate-900">Loading Questions</h3>
-          <p className="text-xs text-slate-600 font-semibold">Preparing MCQ questions and concept notes...</p>
-        </div>
-        <BackButton onClick={onBackToHome} label="Back" variant="dark" size="sm" />
+        <BilingualMcqSkeleton reducedMotion={appearance.reducedMotion} />
       </div>
     );
   }
@@ -1414,7 +1416,7 @@ export default function PracticeArena({
   const isSplitView =
     appearance.explanationPlacement !== 'below' && hasAnsweredCurrent && hasAnyExplanation;
 
-  // Active outer container width - widens cleanly for side-by-side bilingual questions + right-side explanation
+  // Active outer container width - utilizes full desktop width cleanly without wasted side margins
   const activeContainerClass = isDesktopMode
     ? (screenSize === 'small'
         ? (isSplitView ? 'max-w-3xl md:max-w-5xl lg:max-w-6xl' : 'max-w-2xl')
@@ -1425,11 +1427,8 @@ export default function PracticeArena({
         ? (isSplitView ? 'max-w-2xl md:max-w-5xl lg:max-w-6xl' : 'max-w-xl')
         : screenSize === 'medium'
           ? (isSplitView ? 'max-w-4xl md:max-w-6xl lg:max-w-7xl' : 'max-w-3xl')
-          : screenSize === 'xl'
-            ? (isSplitView ? 'max-w-full 2xl:max-w-[1800px]' : 'max-w-5xl lg:max-w-6xl')
-            : (isSplitView ? 'max-w-6xl xl:max-w-[1640px]' : 'max-w-5xl lg:max-w-6xl'));
+          : 'max-w-full 2xl:max-w-[1720px]');
 
-  const appearanceRt = getAppearanceRuntimeStyles(appearance);
   const globalFontPreset = FONT_PRESETS.find((p) => p.id === fontSettings.fontFamily) || FONT_PRESETS[0];
   const resolvedFontFamily =
     appearance.mcqFontFamily === 'inherit'
@@ -1490,14 +1489,15 @@ export default function PracticeArena({
           isOpen={isMotionModalOpen}
           onClose={() => setIsMotionModalOpen(false)}
           config={motionConfig}
-          onChange={(newConfig) => setMotionConfig(newConfig)}
+          onChange={(newConfig) => updateMotion(newConfig)}
           title="3D Motion & Transition Studio"
           fullViewport={isFocusReadingMode}
+          appId={activeApp?.id}
         />
       )}
       <div
         data-practice-appearance-zone="true"
-        className={`${isMotionModalOpen && !isFocusReadingMode ? 'hidden ' : ''}relative space-y-4 lg:space-y-5 pb-28 w-full ${activeContainerClass} mx-auto px-2 sm:px-4 py-2 sm:py-3 rounded-2xl transition-all overflow-x-clip`}
+        className={`${isMotionModalOpen && !isFocusReadingMode ? 'hidden ' : ''}relative space-y-2.5 sm:space-y-3 pb-4 sm:pb-5 w-full ${activeContainerClass} mx-auto px-1.5 sm:px-3 py-1.5 sm:py-2.5 rounded-2xl ${appearance.reducedMotion ? 'transition-none' : 'transition-[background-color,border-color,color]'} overflow-x-clip`}
         style={{
           backgroundColor: appearanceRt.screenBgResolved.includes('gradient') ? appearance.screenBg : appearanceRt.screenBgResolved,
           backgroundImage: appearanceRt.patternBgImage
@@ -1714,10 +1714,10 @@ export default function PracticeArena({
                   type="button"
                   key={q.id || idx}
                   onClick={() => {
-                    setCurrentIdx(idx);
+                    navigateToQuestion(idx);
                     setIsPaletteOpen(false);
                   }}
-                  className={`h-9 rounded-xl text-xs font-black flex items-center justify-center border transition-all cursor-pointer ${dotStyle}`}
+                  className={`h-9 rounded-xl text-xs font-black flex items-center justify-center border transition-colors cursor-pointer ${dotStyle}`}
                 >
                   {idx + 1}
                 </button>
@@ -1731,6 +1731,15 @@ export default function PracticeArena({
       {/* 4. MAIN QUESTION & EXPLANATION CARD (Adjustable Desktop Side-by-Side for Lengthy Explanations) */}
       {/* ======================================================== */}
       {(() => {
+        const qId = currentQ.id || String(safeIdx);
+        const isExplanationCollapsed =
+          qId in explanationToggledByQId
+            ? explanationToggledByQId[qId]
+            : !appearance.autoShowExplanation;
+        const setCollapsedForCurrent = (collapsed: boolean) => {
+          setExplanationToggledByQId((prev) => ({ ...prev, [qId]: collapsed }));
+        };
+
         const hasAnswered = !!selectedAnswers[currentQ.id];
         const correctOpt = String(currentQ.correctOption || '').toUpperCase().trim();
         const isCurrentAnswerCorrect = hasAnswered && selectedAnswers[currentQ.id] === correctOpt;
@@ -1760,122 +1769,65 @@ export default function PracticeArena({
           );
         };
 
-        // Reusable Synchronized Bilingual Options Buttons List
+        // Reusable Synchronized Bilingual Options Buttons List (keyed stably by optKey — zero remount on answer/bookmark!)
         const renderOptionsButtons = () => (
           <div className="space-y-2">
-            {bilingualCurrentQ.optionKeys.map((optKey) => {
+            {bilingualCurrentQ.optionKeys.map((optKey, optIdx) => {
               const isSelected = selectedAnswers[currentQ.id] === optKey;
               const isCorrect = optKey === correctOpt;
-              const shouldShake = hasAnswered && isSelected && !isCorrect && appearance.wrongShakeAnimation && !appearance.reducedMotion;
-              const shouldBounce = hasAnswered && isCorrect && appearance.correctRevealAnimation === 'bounce' && !appearance.reducedMotion;
 
               return (
-                <motion.div
-                  key={`${optKey}-${shouldShake ? wrongShakeTick : 0}`}
-                  animate={
-                    shouldShake
-                      ? { x: [0, -6, 6, -4, 4, 0] }
-                      : shouldBounce
-                        ? { scale: [1, 1.01, 1] }
-                        : {}
+                <BilingualOptionRow
+                  key={optKey}
+                  optKey={optKey}
+                  entryIndex={optIdx}
+                  englishText={bilingualCurrentQ.english.options[optKey]}
+                  englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
+                  secondaryText={bilingualCurrentQ.secondary.options[optKey]}
+                  secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
+                  secondaryLang={bilingualCurrentQ.secondaryLang}
+                  isSelected={isSelected}
+                  isCorrect={isCorrect}
+                  hasAnswered={hasAnswered}
+                  revealAnswers={true}
+                  disabled={hasAnswered}
+                  textStyle={optionScaledStyle}
+                  appearance={appearance}
+                  appearanceRt={appearanceRt}
+                  onClick={(e) => handleSelectOption(currentQ.id, optKey, e)}
+                  trailingIndicator={
+                    hasAnswered && isCorrect ? (
+                      <span
+                        className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0"
+                        style={{ background: appearance.correctColor }}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </span>
+                    ) : hasAnswered && isSelected && !isCorrect ? (
+                      <span
+                        className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 text-[11px] font-black"
+                        style={{ background: appearance.incorrectColor }}
+                      >
+                        ✕
+                      </span>
+                    ) : undefined
                   }
-                  transition={{ duration: 0.28 }}
-                >
-                  <BilingualOptionRow
-                    optKey={optKey}
-                    englishText={bilingualCurrentQ.english.options[optKey]}
-                    englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
-                    secondaryText={bilingualCurrentQ.secondary.options[optKey]}
-                    secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
-                    secondaryLang={bilingualCurrentQ.secondaryLang}
-                    isSelected={isSelected}
-                    isCorrect={isCorrect}
-                    hasAnswered={hasAnswered}
-                    revealAnswers={true}
-                    disabled={hasAnswered}
-                    textStyle={optionScaledStyle}
-                    appearance={appearance}
-                    appearanceRt={appearanceRt}
-                    onClick={(e) => handleSelectOption(currentQ.id, optKey, e)}
-                    trailingIndicator={
-                      hasAnswered && isCorrect ? (
-                        <span
-                          className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0"
-                          style={{ background: appearance.correctColor }}
-                        >
-                          <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        </span>
-                      ) : hasAnswered && isSelected && !isCorrect ? (
-                        <span
-                          className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 text-[11px] font-black"
-                          style={{ background: appearance.incorrectColor }}
-                        >
-                          ✕
-                        </span>
-                      ) : undefined
-                    }
-                  />
-                </motion.div>
+                />
               );
             })}
           </div>
         );
 
-        // Reusable Card Footer (Flag Question + Collapsible/Drawer Explanation Trigger)
-        const renderCardFooter = () => (
-          <div
-            className="pt-2 border-t flex items-center justify-between gap-2 flex-wrap text-xs"
-            style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}
-          >
-            <div>
-              {hasAnswered && hasAnyExplanation && appearance.explanationDisplayStyle !== 'card' && isExplanationCollapsed && (
-                <button
-                  type="button"
-                  onClick={() => setIsExplanationCollapsed(false)}
-                  className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all hover:opacity-90"
-                  style={{
-                    background: colorWithAlpha(appearance.accentColor, isDarkOptions ? 0.22 : 0.1),
-                    color: isDarkOptions ? '#e2e8f0' : appearance.accentColor,
-                    borderColor: colorWithAlpha(appearance.accentColor, 0.35),
-                  }}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>
-                    {appearance.explanationDisplayStyle === 'drawer' ? 'Open Explanation Drawer' : 'Show Explanation'}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {isCurrentFlagged ? (
-                <button
-                  type="button"
-                  onClick={handleRemoveFlag}
-                  className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
-                >
-                  <Flag className="h-3.5 w-3.5 fill-rose-600" />
-                  <span>Flagged (Remove)</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsFlagModalOpen(true)}
-                  className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
-                >
-                  <Flag className="h-3.5 w-3.5" />
-                  <span>Flag Question</span>
-                </button>
-              )}
-            </div>
-          </div>
-        );
+        // Compact collapsible/drawer Explanation Trigger shown ONLY when needed
+        const showExplanationTrigger =
+          hasAnswered && hasAnyExplanation && appearance.explanationDisplayStyle !== 'card' && isExplanationCollapsed;
 
         // Reusable Options Box Container (Separate Box Type honoring Practice Appearance)
         const renderOptionsBox = () => (
           <div
-            className="overflow-hidden p-3 sm:p-4 lg:p-5 space-y-2.5 sm:space-y-3 relative transition-all"
+            className={`overflow-hidden p-2.5 sm:p-3.5 space-y-2 relative ${
+              appearance.reducedMotion ? 'transition-none' : 'transition-[background-color,border-color,box-shadow]'
+            }`}
             style={{
               background: appearanceRt.optionsBgResolved,
               borderRadius: `${appearance.optionRadius + 4}px`,
@@ -1896,7 +1848,7 @@ export default function PracticeArena({
 
             {/* Options Header Bar */}
             <div
-              className="flex items-center justify-between pb-1.5 border-b"
+              className="flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap"
               style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.16) }}
             >
               <div className="flex items-center gap-1.5">
@@ -1913,44 +1865,93 @@ export default function PracticeArena({
                   Options
                 </span>
               </div>
-              {hasAnswered && (
-                <span
-                  className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md border"
-                  style={
-                    isCurrentAnswerCorrect
-                      ? {
-                          background: colorWithAlpha(appearance.correctColor, 0.15),
-                          color: isDarkOptions ? '#6ee7b7' : appearance.correctColor,
-                          borderColor: colorWithAlpha(appearance.correctColor, 0.4),
-                        }
-                      : {
-                          background: colorWithAlpha(appearance.incorrectColor, 0.15),
-                          color: isDarkOptions ? '#fda4af' : appearance.incorrectColor,
-                          borderColor: colorWithAlpha(appearance.incorrectColor, 0.4),
-                        }
-                  }
-                >
-                  {isCurrentAnswerCorrect ? '✓ Correct Option' : '✕ Incorrect Selection'}
-                </span>
-              )}
+
+              <div className="flex items-center gap-2">
+                {hasAnswered && (
+                  <span
+                    className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md border"
+                    style={
+                      isCurrentAnswerCorrect
+                        ? {
+                            background: colorWithAlpha(appearance.correctColor, 0.15),
+                            color: isDarkOptions ? '#6ee7b7' : appearance.correctColor,
+                            borderColor: colorWithAlpha(appearance.correctColor, 0.4),
+                          }
+                        : {
+                            background: colorWithAlpha(appearance.incorrectColor, 0.15),
+                            color: isDarkOptions ? '#fda4af' : appearance.incorrectColor,
+                            borderColor: colorWithAlpha(appearance.incorrectColor, 0.4),
+                          }
+                    }
+                  >
+                    {isCurrentAnswerCorrect ? '✓ Correct Option' : '✕ Incorrect Selection'}
+                  </span>
+                )}
+
+                {isCurrentFlagged ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveFlag}
+                    className="text-[11px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-rose-50/70 transition-colors"
+                  >
+                    <Flag className="h-3 w-3 fill-rose-600" />
+                    <span>Flagged</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsFlagModalOpen(true)}
+                    className="text-[11px] font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-amber-50/70 transition-colors"
+                  >
+                    <Flag className="h-3 w-3" />
+                    <span>Flag</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Options List */}
             {renderOptionsButtons()}
 
-            {/* Subtopics, Drawer Toggle & Flag */}
-            {renderCardFooter()}
+            {/* Explanation Trigger (only rendered when collapsed) */}
+            {showExplanationTrigger && (
+              <div
+                className="pt-1.5 border-t flex items-center justify-start"
+                style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setCollapsedForCurrent(false)}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors hover:opacity-90"
+                  style={{
+                    background: colorWithAlpha(appearance.accentColor, isDarkOptions ? 0.22 : 0.1),
+                    color: isDarkOptions ? '#e2e8f0' : appearance.accentColor,
+                    borderColor: colorWithAlpha(appearance.accentColor, 0.35),
+                  }}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>
+                    {appearance.explanationDisplayStyle === 'drawer' ? 'Open Explanation Drawer' : 'Show Explanation'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         );
 
-        // Reusable Paragraph-Aligned Bilingual Explanation Box (Beside on RIGHT on desktop or Below)
+        // Reusable Paragraph-Aligned Bilingual Explanation Box (Pure GPU CSS entrance so Bookmark/Flag never re-animates it!)
         const renderExplanationBox = (isSplit = false) => {
           if (!canShowExplanation) return null;
+          const expAnimClass = appearance.reducedMotion
+            ? ''
+            : appearance.explanationDisplayStyle === 'drawer'
+              ? 'mcq-explanation-drawer-enter'
+              : 'mcq-explanation-enter';
           return (
-            <motion.div
-              initial={appearance.reducedMotion ? false : { opacity: 0, y: appearance.explanationDisplayStyle === 'drawer' ? 14 : 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`overflow-hidden ${currentScreenConfig.explanationPaddingClass} space-y-3 relative transition-all ${
+            <div
+              key={`exp-${qId}`}
+              className={`overflow-hidden ${currentScreenConfig.explanationPaddingClass} space-y-3 relative ${expAnimClass} ${
                 isSplit ? 'lg:sticky lg:top-4' : ''
               }`}
               style={{
@@ -2014,8 +2015,8 @@ export default function PracticeArena({
                 {appearance.explanationDisplayStyle !== 'card' && (
                   <button
                     type="button"
-                    onClick={() => setIsExplanationCollapsed(true)}
-                    className="px-2.5 py-1 rounded-xl text-xs font-bold border shadow-2xs flex items-center gap-1 cursor-pointer transition-all shrink-0"
+                    onClick={() => setCollapsedForCurrent(true)}
+                    className="px-2.5 py-1 rounded-xl text-xs font-bold border shadow-2xs flex items-center gap-1 cursor-pointer transition-colors shrink-0"
                     style={{
                       background: isDarkExplanation ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.85)',
                       borderColor: colorWithAlpha(appearance.borderColor, 0.65),
@@ -2037,56 +2038,60 @@ export default function PracticeArena({
                 hideHeader={true}
                 className="shadow-none"
               />
-            </motion.div>
+            </div>
           );
         };
 
         const motionVariants = getQuestionMotionVariants(
           motionConfig.style,
           slideDir,
-          motionConfig.reducedMotion || appearance.reducedMotion
+          motionConfig.reducedMotion || appearance.reducedMotion,
+          appearance.smoothTransitions
         );
 
         const useDesktopSplit = canShowExplanation && appearance.explanationPlacement !== 'below';
+        const questionStageKey = `${currentQ.id || 'q'}-${safeIdx}`;
 
         return (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={safeIdx}
-              variants={motionVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="w-full relative z-10"
+          <motion.div
+            key={questionStageKey}
+            initial={motionVariants.initial}
+            animate={motionVariants.animate}
+            transition={motionVariants.transition as any}
+            className="w-full relative z-10"
+            style={{
+              perspective: motionConfig.enable3dDepth && !appearance.reducedMotion ? 1100 : undefined,
+              willChange: appearance.reducedMotion ? undefined : 'transform, opacity',
+            }}
+          >
+            <div
+              data-mcq-stage-grid="true"
+              className={
+                useDesktopSplit
+                  ? 'w-full max-w-[1720px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-start'
+                  : 'w-full max-w-[1720px] mx-auto flex flex-col'
+              }
+              style={{ gap: appearanceRt.cardSpacingCss }}
             >
               <div
-                className={
-                  useDesktopSplit
-                    ? 'w-full max-w-[1640px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-start'
-                    : 'w-full max-w-[1440px] mx-auto flex flex-col'
-                }
+                className={useDesktopSplit ? 'lg:col-span-7 flex flex-col min-w-0' : 'flex flex-col min-w-0'}
                 style={{ gap: appearanceRt.cardSpacingCss }}
               >
-                <div
-                  className={useDesktopSplit ? 'lg:col-span-7 flex flex-col min-w-0' : 'flex flex-col min-w-0'}
-                  style={{ gap: appearanceRt.cardSpacingCss }}
-                >
-                  {/* Separate Box 1: Question Box */}
-                  {renderQuestionBox()}
+                {/* Separate Box 1: Question Box */}
+                {renderQuestionBox()}
 
-                  {/* Separate Box 2: Options Box */}
-                  {renderOptionsBox()}
-                </div>
-
-                {/* Explanation Box — beside question/options on RIGHT on desktop split, or below */}
-                {canShowExplanation && (
-                  <div className={useDesktopSplit ? 'lg:col-span-5 min-w-0' : 'w-full min-w-0'}>
-                    {renderExplanationBox(useDesktopSplit)}
-                  </div>
-                )}
+                {/* Separate Box 2: Options Box */}
+                {renderOptionsBox()}
               </div>
-            </motion.div>
-          </AnimatePresence>
+
+              {/* Explanation Box — beside question/options on RIGHT on desktop split, or below */}
+              {canShowExplanation && (
+                <div className={useDesktopSplit ? 'lg:col-span-5 min-w-0' : 'w-full min-w-0'}>
+                  {renderExplanationBox(useDesktopSplit)}
+                </div>
+              )}
+            </div>
+          </motion.div>
         );
       })()}
 
@@ -2097,9 +2102,9 @@ export default function PracticeArena({
       {/* 5. BOTTOM NAVIGATION (Respects Sticky Bottom Nav & Accent) */}
       {/* ======================================================== */}
       <div
-        className={`relative z-20 flex items-center justify-between gap-3 sm:gap-4 pt-2 lg:pt-4 ${
+        className={`relative z-20 flex items-center justify-between gap-3 sm:gap-4 pt-1 ${
           appearance.stickyBottomNav
-            ? 'sticky bottom-2 bg-white/95 backdrop-blur-md px-3 py-2.5 rounded-2xl border shadow-lg'
+            ? 'sticky bottom-2 bg-white/95 backdrop-blur-md px-3 py-2 rounded-2xl border shadow-lg'
             : ''
         }`}
         style={
@@ -2113,7 +2118,7 @@ export default function PracticeArena({
           type="button"
           disabled={safeIdx === 0}
           onClick={handlePrev}
-          className={`flex-1 sm:flex-initial min-h-[48px] ${currentScreenConfig.navButtonClass} rounded-2xl font-black shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 touch-manipulation ${
+          className={`flex-1 sm:flex-initial min-h-[42px] sm:min-h-[44px] ${currentScreenConfig.navButtonClass} rounded-2xl font-black shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 touch-manipulation ${
             safeIdx === 0
               ? 'bg-[var(--bg-secondary)] text-[var(--text-muted)] border-2 border-[var(--card-border)] cursor-not-allowed opacity-50'
               : 'bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)] text-[var(--text-primary)] border-2 border-[var(--card-border)] cursor-pointer shadow-sm hover:shadow-md'
@@ -2128,7 +2133,7 @@ export default function PracticeArena({
           <button
             type="button"
             onClick={handleNext}
-            className={`flex-1 sm:flex-initial min-h-[48px] ${currentScreenConfig.navButtonClass} rounded-2xl text-white font-bold shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer touch-manipulation`}
+            className={`flex-1 sm:flex-initial min-h-[42px] sm:min-h-[44px] ${currentScreenConfig.navButtonClass} rounded-2xl text-white font-bold shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer touch-manipulation`}
             style={{ background: appearance.accentColor }}
           >
             <span>Next</span>
@@ -2138,7 +2143,7 @@ export default function PracticeArena({
           <button
             type="button"
             onClick={handleSubmitTest}
-            className={`flex-1 sm:flex-initial min-h-[48px] ${currentScreenConfig.navButtonClass} rounded-2xl text-white font-bold shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer touch-manipulation`}
+            className={`flex-1 sm:flex-initial min-h-[42px] sm:min-h-[44px] ${currentScreenConfig.navButtonClass} rounded-2xl text-white font-bold shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer touch-manipulation`}
             style={{ background: appearance.correctColor }}
           >
             <span>Submit Test</span>
@@ -2235,6 +2240,14 @@ export default function PracticeArena({
         };
 
         const activeTheme = focusThemeStyles[focusBgTheme] || focusThemeStyles['warm-espresso'];
+        const focusQId = currentQ.id || String(safeIdx);
+        const isExplanationCollapsed =
+          focusQId in explanationToggledByQId
+            ? explanationToggledByQId[focusQId]
+            : !appearance.autoShowExplanation;
+        const setIsExplanationCollapsed = (collapsed: boolean) => {
+          setExplanationToggledByQId((prev) => ({ ...prev, [focusQId]: collapsed }));
+        };
         const hasFocusExplanation =
           bilingualCurrentQ.english.isExplanationAvailable ||
           bilingualCurrentQ.secondary.isExplanationAvailable;
@@ -2358,12 +2371,15 @@ export default function PracticeArena({
         const renderFocusExplanationBox = (isSplit = false) => {
           if (!showFocusExplanation) return null;
           return (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
+            <div
+              key={`focus-exp-${focusQId}`}
               className={`rounded-3xl border-2 shadow-2xl p-5 sm:p-6 space-y-3.5 relative overflow-hidden ${
-                isSplit ? 'lg:sticky lg:top-4' : ''
-              }`}
+                !appearance.reducedMotion && appearance.smoothTransitions
+                  ? appearance.explanationDisplayStyle === 'drawer'
+                    ? 'mcq-explanation-drawer-enter'
+                    : 'mcq-explanation-enter'
+                  : ''
+              } ${isSplit ? 'lg:sticky lg:top-4' : ''}`}
               style={{
                 background: appearanceRt.explanationBgResolved,
                 borderColor: colorWithAlpha(appearance.accentColor, 0.38),
@@ -2390,7 +2406,7 @@ export default function PracticeArena({
                 <button
                   type="button"
                   onClick={() => setIsExplanationCollapsed(!isExplanationCollapsed)}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs font-black text-slate-800 hover:text-amber-950 border border-amber-200/80 shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs font-black text-slate-800 hover:text-amber-950 border border-amber-200/80 shadow-2xs flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <span>{isExplanationCollapsed ? 'Show' : 'Hide'}</span>
                   {isExplanationCollapsed ? (
@@ -2411,7 +2427,7 @@ export default function PracticeArena({
                   className="shadow-none"
                 />
               )}
-            </motion.div>
+            </div>
           );
         };
 
@@ -2570,10 +2586,10 @@ export default function PracticeArena({
                         type="button"
                         key={q.id || idx}
                         onClick={() => {
-                          setCurrentIdx(idx);
+                          navigateToQuestion(idx);
                           setIsPaletteOpen(false);
                         }}
-                        className={`h-9 rounded-xl text-xs font-black flex items-center justify-center border transition-all cursor-pointer ${dotStyle}`}
+                        className={`h-9 rounded-xl text-xs font-black flex items-center justify-center border transition-colors cursor-pointer ${dotStyle}`}
                       >
                         {idx + 1}
                       </button>
@@ -2585,37 +2601,45 @@ export default function PracticeArena({
 
             {/* 2. QUESTION, OPTIONS & EXPLANATION LAYOUT */}
             <div className={`relative z-10 w-full ${activeContainerWidth} mx-auto my-auto py-4`}>
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={safeIdx}
-                  variants={getQuestionMotionVariants(motionConfig.style, slideDir, motionConfig.reducedMotion)}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="w-full"
-                  style={{
-                    perspective: motionConfig.enable3dDepth ? 1200 : undefined,
-                  }}
-                >
-                  {isSplitView ? (
-                    <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                      <div className="lg:col-span-7 space-y-5 min-w-0">
+              {(() => {
+                const focusMotionVariants = getQuestionMotionVariants(
+                  motionConfig.style,
+                  slideDir,
+                  motionConfig.reducedMotion || appearance.reducedMotion,
+                  appearance.smoothTransitions
+                );
+                return (
+                  <motion.div
+                    key={`focus-${currentQ.id || 'q'}-${safeIdx}`}
+                    initial={focusMotionVariants.initial}
+                    animate={focusMotionVariants.animate}
+                    transition={focusMotionVariants.transition as any}
+                    className="w-full"
+                    style={{
+                      perspective: motionConfig.enable3dDepth && !appearance.reducedMotion ? 1100 : undefined,
+                      willChange: appearance.reducedMotion ? undefined : 'transform, opacity',
+                    }}
+                  >
+                    {isSplitView ? (
+                      <div data-mcq-stage-grid="true" className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                        <div className="lg:col-span-7 space-y-5 min-w-0">
+                          {renderFocusQuestionBox()}
+                          {renderFocusOptionsBox()}
+                        </div>
+                        <div className="lg:col-span-5 min-w-0">
+                          {renderFocusExplanationBox(true)}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-full max-w-4xl mx-auto space-y-5">
                         {renderFocusQuestionBox()}
                         {renderFocusOptionsBox()}
+                        {showFocusExplanation && renderFocusExplanationBox(false)}
                       </div>
-                      <div className="lg:col-span-5 min-w-0">
-                        {renderFocusExplanationBox(true)}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="w-full max-w-4xl mx-auto space-y-5">
-                      {renderFocusQuestionBox()}
-                      {renderFocusOptionsBox()}
-                      {showFocusExplanation && renderFocusExplanationBox(false)}
-                    </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
+                    )}
+                  </motion.div>
+                );
+              })()}
             </div>
 
             {/* 3. CENTERED FOCUS BOTTOM NAVIGATION */}

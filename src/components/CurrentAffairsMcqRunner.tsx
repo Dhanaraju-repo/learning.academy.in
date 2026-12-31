@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   CheckCircle2,
   XCircle,
@@ -20,8 +20,6 @@ import {
   Rotate3d,
   Type,
   Layers,
-  Bookmark,
-  BookmarkCheck,
 } from 'lucide-react';
 import { AppConfig, BookmarkItem, CurrentAffairsMcqPack, Question } from '../types';
 import {
@@ -33,6 +31,7 @@ import {
 } from '../lib/examLanguages';
 import {
   BilingualExplanationBlock,
+  BilingualMcqSkeleton,
   BilingualOptionRow,
   BilingualPairLabel,
   BilingualQuestionStem,
@@ -54,11 +53,8 @@ import {
   FONT_PRESETS,
   getSavedFontSettings,
 } from '../lib/fontSettings';
-import {
-  PracticeMotionConfig,
-  getSavedMotionConfig,
-  getQuestionMotionVariants,
-} from '../utils/practiceMotion';
+import { getQuestionMotionVariants } from '../utils/practiceMotion';
+import { useResolvedPracticeAnimations } from '../lib/practiceAnimationConfig';
 import PracticeMotionModal from './PracticeMotionModal';
 import { RightAnswerBurstManager, SCREEN_SIZE_CONFIGS, ScreenSize } from './PracticeArena';
 import { isBookmarked, toggleBookmarkMCQ, fetchBookmarks } from '../services/bookmarkService';
@@ -118,46 +114,37 @@ export default function CurrentAffairsMcqRunner({
   onComplete,
 }: CurrentAffairsMcqRunnerProps) {
   const { scaledTextStyle } = useMcqFontSize();
-  const { settings: rawAppearance, hasCustomTheme } = useMcqAppearance();
+  const { hasCustomTheme } = useMcqAppearance();
+  const {
+    appearance: resolvedBaseAppearance,
+    motion: motionConfig,
+    updateMotion,
+  } = useResolvedPracticeAnimations(activeApp?.id);
 
   // Only overlay the serene Editorial Silk palette when the user has NOT picked a preset or custom theme color.
-  // Once hasCustomTheme is true (e.g. Classic Pro, Sunset Orange, Aurora Purple, Midnight Gold, custom colors),
-  // 100% of rawAppearance settings apply verbatim just like Subjects/Units/Topics MCQ screens.
+  // Once hasCustomTheme is true, 100% of resolvedBaseAppearance settings apply verbatim.
   const { appearance, isEditorialSilk } = useMemo(() => {
     if (!hasCustomTheme) {
       return {
         isEditorialSilk: true,
         appearance: {
-          ...rawAppearance,
+          ...resolvedBaseAppearance,
           ...CA_EDITORIAL_SILK_COLORS,
         } as McqAppearanceSettings,
       };
     }
     const looksEditorial =
-      rawAppearance.questionBg.toUpperCase().includes('#FFFDF9') &&
-      rawAppearance.optionsBg.toUpperCase() === '#FAF9FC';
+      resolvedBaseAppearance.questionBg.toUpperCase().includes('#FFFDF9') &&
+      resolvedBaseAppearance.optionsBg.toUpperCase() === '#FAF9FC';
     return {
       isEditorialSilk: looksEditorial,
-      appearance: rawAppearance,
+      appearance: resolvedBaseAppearance,
     };
-  }, [rawAppearance, hasCustomTheme]);
+  }, [resolvedBaseAppearance, hasCustomTheme]);
 
-  const appearanceRt = getAppearanceRuntimeStyles(appearance);
+  const appearanceRt = useMemo(() => getAppearanceRuntimeStyles(appearance), [appearance]);
 
-  // Sync Motion & Flashcard Transition Studio Config
-  const [motionConfig, setMotionConfig] = useState<PracticeMotionConfig>(getSavedMotionConfig);
   const [isMotionModalOpen, setIsMotionModalOpen] = useState(false);
-  useEffect(() => {
-    const onMotionChanged = (e: Event) => {
-      const ce = e as CustomEvent<PracticeMotionConfig>;
-      if (ce?.detail) setMotionConfig(ce.detail);
-      else setMotionConfig(getSavedMotionConfig());
-    };
-    window.addEventListener('aspirant_practice_motion_changed', onMotionChanged);
-    return () => {
-      window.removeEventListener('aspirant_practice_motion_changed', onMotionChanged);
-    };
-  }, []);
 
   // Sync Typography Font Settings (Fonts tab, Weight, Line Height, High Contrast)
   const [fontSettings, setFontSettings] = useState<FontSettings>(getSavedFontSettings);
@@ -253,8 +240,7 @@ export default function CurrentAffairsMcqRunner({
   const [resultFilter, setResultFilter] = useState<'all' | 'correct' | 'wrong' | 'skipped'>('all');
   const [showPalette, setShowPalette] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [wrongShakeTick, setWrongShakeTick] = useState(0);
-  const [isExplanationExpanded, setIsExplanationExpanded] = useState<boolean>(appearance.autoShowExplanation);
+  const [explanationExpandedByQId, setExplanationExpandedByQId] = useState<Record<string, boolean>>({});
 
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -271,10 +257,6 @@ export default function CurrentAffairsMcqRunner({
       RightAnswerBurstManager.stopAndClean();
     };
   }, [clearAutoAdvance]);
-
-  useEffect(() => {
-    setIsExplanationExpanded(appearance.autoShowExplanation);
-  }, [currentIdx, appearance.autoShowExplanation]);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -367,14 +349,10 @@ export default function CurrentAffairsMcqRunner({
 
       if (isCorrectChoice && appearance.confettiEnabled && !appearance.reducedMotion) {
         if (event) {
-          RightAnswerBurstManager.trigger(event.clientX, event.clientY);
+          RightAnswerBurstManager.trigger(event.clientX, event.clientY, appearance.celebrationIntensity);
         } else {
-          RightAnswerBurstManager.trigger();
+          RightAnswerBurstManager.trigger(undefined, undefined, appearance.celebrationIntensity);
         }
-      }
-
-      if (!isCorrectChoice && appearance.wrongShakeAnimation && !appearance.reducedMotion) {
-        setWrongShakeTick((t) => t + 1);
       }
 
       setSelectedAnswers((prev) => ({ ...prev, [currentQ.id]: optionKey }));
@@ -396,8 +374,8 @@ export default function CurrentAffairsMcqRunner({
       appearance.soundEffects,
       appearance.hapticFeedback,
       appearance.confettiEnabled,
+      appearance.celebrationIntensity,
       appearance.reducedMotion,
-      appearance.wrongShakeAnimation,
       appearance.autoAdvance,
       appearance.autoAdvanceDelayMs,
       currentIdx,
@@ -524,6 +502,15 @@ export default function CurrentAffairsMcqRunner({
         ? '0 12px 32px -12px rgba(45, 58, 84, 0.08), 0 2px 6px -1px rgba(45, 58, 84, 0.04)'
         : appearanceRt.boxShadow;
 
+  const currentQId = currentQ?.id || `ca-${currentIdx}`;
+  const isExplanationExpanded =
+    currentQId in explanationExpandedByQId
+      ? explanationExpandedByQId[currentQId]
+      : appearance.autoShowExplanation;
+  const setIsExplanationExpandedForCurrent = (expanded: boolean) => {
+    setExplanationExpandedByQId((prev) => ({ ...prev, [currentQId]: expanded }));
+  };
+
   const chosen = currentQ ? selectedAnswers[currentQ.id] : undefined;
   const isCurrentCorrect = Boolean(chosen && currentQ && chosen === currentQ.correctOption);
   const hasAnyExplanation =
@@ -537,7 +524,7 @@ export default function CurrentAffairsMcqRunner({
     showExplanationCard && appearance.explanationPlacement !== 'below';
 
   // Responsive container width generous enough for comfortable side-by-side bilingual reading + right explanation
-  const containerMaxWidthClass = isSplitDesktop ? 'max-w-[1640px]' : 'max-w-6xl xl:max-w-[1440px]';
+  const containerMaxWidthClass = 'max-w-[1720px]';
 
   const questionScaledStyle: React.CSSProperties = {
     ...scaledTextStyle,
@@ -564,7 +551,8 @@ export default function CurrentAffairsMcqRunner({
   const motionVariants = getQuestionMotionVariants(
     motionConfig.style,
     slideDir,
-    motionConfig.reducedMotion || appearance.reducedMotion
+    motionConfig.reducedMotion || appearance.reducedMotion,
+    appearance.smoothTransitions
   );
 
   const progressPct = questions.length > 0 ? Math.round(((currentIdx + 1) / questions.length) * 100) : 0;
@@ -684,9 +672,10 @@ export default function CurrentAffairsMcqRunner({
           isOpen={isMotionModalOpen}
           onClose={() => setIsMotionModalOpen(false)}
           config={motionConfig}
-          onChange={(newConfig) => setMotionConfig(newConfig)}
+          onChange={(newConfig) => updateMotion(newConfig)}
           title="3D Motion & Transition Studio"
           fullViewport={true}
+          appId={activeApp?.id}
         />
       )}
 
@@ -880,7 +869,7 @@ export default function CurrentAffairsMcqRunner({
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+      <main className="relative z-10 flex-1 overflow-y-auto px-2.5 sm:px-4 lg:px-6 py-2.5 sm:py-3.5">
         <div
           className={`${isSubmitted ? 'w-full max-w-[1440px]' : containerMaxWidthClass} mx-auto flex flex-col transition-all`}
           style={{ gap: appearanceRt.cardSpacingCss, transitionDuration: appearanceRt.transitionDuration }}
@@ -1303,267 +1292,257 @@ export default function CurrentAffairsMcqRunner({
               {/* Top Progress Bar */}
               {appearance.progressBarPlacement === 'top' && renderProgressBar()}
 
-              {/* Active Question Stage with Motion Transition (Matches PracticeArena) */}
+              {/* Active Question Stage with Flicker-Free Motion Transition */}
+              {!currentQ && questions.length > 0 && (
+                <BilingualMcqSkeleton reducedMotion={appearance.reducedMotion} />
+              )}
               {currentQ && (
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${currentQ.id}-${currentIdx}`}
-                    initial={motionVariants.initial}
-                    animate={motionVariants.animate}
-                    exit={motionVariants.exit}
-                    transition={motionVariants.transition as any}
-                    className={
-                      isSplitDesktop
-                        ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start'
-                        : 'w-full flex flex-col'
-                    }
-                    style={!isSplitDesktop ? { gap: appearanceRt.cardSpacingCss } : undefined}
+                <motion.div
+                  key={`${currentQ.id}-${currentIdx}`}
+                  initial={motionVariants.initial}
+                  animate={motionVariants.animate}
+                  transition={motionVariants.transition as any}
+                  data-mcq-stage-grid="true"
+                  className={
+                    isSplitDesktop
+                      ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start'
+                      : 'w-full flex flex-col'
+                  }
+                  style={{
+                    ...(!isSplitDesktop ? { gap: appearanceRt.cardSpacingCss } : {}),
+                    perspective: motionConfig.enable3dDepth && !appearance.reducedMotion ? 1100 : undefined,
+                    willChange: appearance.reducedMotion ? undefined : 'transform, opacity',
+                  }}
+                >
+                  {/* Left / Main Column: Separate Question Card + Separate Options Container Card */}
+                  <div
+                    className={`${isSplitDesktop ? 'lg:col-span-7' : 'w-full'} flex flex-col min-w-0`}
+                    style={{ gap: appearanceRt.cardSpacingCss }}
                   >
-                    {/* Left / Main Column: Separate Question Card + Separate Options Container Card */}
+                    {/* === BOX 1: SIDE-BY-SIDE BILINGUAL QUESTION CARD === */}
+                    <BilingualQuestionStem
+                      pair={bilingualCurrentQ}
+                      textStyle={questionScaledStyle}
+                      appearance={appearance}
+                      appearanceRt={appearanceRt}
+                      questionNumber={currentIdx + 1}
+                      totalQuestions={questions.length}
+                      isBookmarked={bookmarkedNow}
+                      onToggleBookmark={handleToggleBookmarkCurrent}
+                      metaLabel={currentQ.category ? `${pack.month} · ${currentQ.category}` : pack.month}
+                    />
+
+                    {/* === BOX 2: OPTIONS CONTAINER CARD === */}
                     <div
-                      className={`${isSplitDesktop ? 'lg:col-span-7' : 'w-full'} flex flex-col min-w-0`}
-                      style={{ gap: appearanceRt.cardSpacingCss }}
+                      className={`relative overflow-hidden p-2.5 sm:p-3.5 space-y-2 ${
+                        appearance.reducedMotion ? 'transition-none' : 'transition-[background-color,border-color,box-shadow]'
+                      }`}
+                      style={{
+                        background: appearanceRt.optionsBgResolved,
+                        borderRadius: `${appearance.optionRadius + 4}px`,
+                        borderWidth: resolvedBorderWidth,
+                        borderStyle: 'solid',
+                        borderColor: resolvedOptionsBorderColor,
+                        boxShadow: effectiveCardShadow,
+                        backdropFilter: appearanceRt.glassBackdrop,
+                        transitionDuration: appearanceRt.transitionDuration,
+                      }}
                     >
-                      {/* === BOX 1: SIDE-BY-SIDE BILINGUAL QUESTION CARD === */}
-                      <BilingualQuestionStem
-                        pair={bilingualCurrentQ}
-                        textStyle={questionScaledStyle}
-                        appearance={appearance}
-                        appearanceRt={appearanceRt}
-                        questionNumber={currentIdx + 1}
-                        totalQuestions={questions.length}
-                        isBookmarked={bookmarkedNow}
-                        onToggleBookmark={handleToggleBookmarkCurrent}
-                        metaLabel={currentQ.category ? `${pack.month} · ${currentQ.category}` : pack.month}
+                      {/* Top Accent Gradient Line */}
+                      <div
+                        className="absolute top-0 left-0 right-0 h-1 opacity-75"
+                        style={{ background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})` }}
                       />
 
-                      {/* === BOX 2: OPTIONS CONTAINER CARD (Matches PracticeArena Separate Box) === */}
+                      {/* Options Header Bar */}
                       <div
-                        className="relative overflow-hidden p-3 sm:p-4 lg:p-5 space-y-2.5 sm:space-y-3 transition-all"
-                        style={{
-                          background: appearanceRt.optionsBgResolved,
-                          borderRadius: `${appearance.optionRadius + 4}px`,
-                          borderWidth: resolvedBorderWidth,
-                          borderStyle: 'solid',
-                          borderColor: resolvedOptionsBorderColor,
-                          boxShadow: effectiveCardShadow,
-                          backdropFilter: appearanceRt.glassBackdrop,
-                          transitionDuration: appearanceRt.transitionDuration,
-                        }}
+                        className="flex items-center justify-between pb-1.5 border-b gap-2"
+                        style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}
                       >
-                        {/* Top Accent Gradient Line */}
-                        <div
-                          className="absolute top-0 left-0 right-0 h-1 opacity-75"
-                          style={{ background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})` }}
-                        />
-
-                        {/* Options Header Bar */}
-                        <div
-                          className="flex items-center justify-between pb-1.5 border-b gap-2"
-                          style={{ borderColor: colorWithAlpha(appearance.optionsText, 0.14) }}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="p-1 rounded-md"
-                              style={{ background: colorWithAlpha(appearance.accentColor, 0.14), color: appearance.accentColor }}
-                            >
-                              <Layers className="h-3.5 w-3.5" />
-                            </span>
-                            <span
-                              className="text-xs font-bold uppercase tracking-wider"
-                              style={{ color: appearance.optionsText }}
-                            >
-                              Options
-                            </span>
-                          </div>
-                          {chosen && (
-                            <span
-                              className="text-[10px] sm:text-xs font-bold px-2.5 py-0.5 rounded-md border whitespace-nowrap"
-                              style={
-                                isCurrentCorrect
-                                  ? {
-                                      background: colorWithAlpha(appearance.correctColor, 0.14),
-                                      color: isDarkOptions ? '#9CE0CE' : appearance.correctColor,
-                                      borderColor: colorWithAlpha(appearance.correctColor, 0.42),
-                                    }
-                                  : {
-                                      background: colorWithAlpha(appearance.incorrectColor, 0.14),
-                                      color: isDarkOptions ? '#F4BFC5' : appearance.incorrectColor,
-                                      borderColor: colorWithAlpha(appearance.incorrectColor, 0.42),
-                                    }
-                              }
-                            >
-                              {isCurrentCorrect ? '✓ Correct Option' : '✕ Incorrect Selection'}
-                            </span>
-                          )}
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="p-1 rounded-md"
+                            style={{ background: colorWithAlpha(appearance.accentColor, 0.14), color: appearance.accentColor }}
+                          >
+                            <Layers className="h-3.5 w-3.5" />
+                          </span>
+                          <span
+                            className="text-xs font-bold uppercase tracking-wider"
+                            style={{ color: appearance.optionsText }}
+                          >
+                            Options
+                          </span>
                         </div>
-
-                        {/* Individual Synchronized Bilingual Option Rows */}
-                        <div className="space-y-2 text-left">
-                          {bilingualCurrentQ.optionKeys.map((optKey) => {
-                            const isSelected = chosen === optKey;
-                            const isCorrectOpt = currentQ.correctOption === optKey;
-                            const shouldShake =
-                              Boolean(chosen) &&
-                              isSelected &&
-                              !isCorrectOpt &&
-                              appearance.wrongShakeAnimation &&
-                              !appearance.reducedMotion;
-                            const shouldBounce =
-                              Boolean(chosen) &&
-                              isCorrectOpt &&
-                              appearance.correctRevealAnimation === 'bounce' &&
-                              !appearance.reducedMotion;
-
-                            return (
-                              <motion.div
-                                key={`${optKey}-${shouldShake ? wrongShakeTick : 0}`}
-                                animate={
-                                  shouldShake
-                                    ? { x: [0, -6, 6, -4, 4, 0] }
-                                    : shouldBounce
-                                      ? { scale: [1, 1.01, 1] }
-                                      : {}
-                                }
-                                transition={{ duration: 0.28 }}
-                              >
-                                <BilingualOptionRow
-                                  optKey={optKey}
-                                  englishText={bilingualCurrentQ.english.options[optKey]}
-                                  englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
-                                  secondaryText={bilingualCurrentQ.secondary.options[optKey]}
-                                  secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
-                                  secondaryLang={bilingualCurrentQ.secondaryLang}
-                                  isSelected={isSelected}
-                                  isCorrect={isCorrectOpt}
-                                  hasAnswered={Boolean(chosen)}
-                                  revealAnswers={true}
-                                  disabled={Boolean(chosen)}
-                                  textStyle={optionScaledStyle}
-                                  appearance={appearance}
-                                  appearanceRt={appearanceRt}
-                                  onClick={(e) => handleSelectOption(optKey, e)}
-                                  trailingIndicator={
-                                    chosen && isCorrectOpt ? (
-                                      <CheckCircle2
-                                        className="w-5 h-5 shrink-0"
-                                        style={{ color: isDarkOptions ? '#6ee7b7' : appearance.correctColor }}
-                                      />
-                                    ) : chosen && isSelected && !isCorrectOpt ? (
-                                      <XCircle
-                                        className="w-5 h-5 shrink-0"
-                                        style={{ color: isDarkOptions ? '#fda4af' : appearance.incorrectColor }}
-                                      />
-                                    ) : undefined
+                        {chosen && (
+                          <span
+                            className="text-[10px] sm:text-xs font-bold px-2.5 py-0.5 rounded-md border whitespace-nowrap"
+                            style={
+                              isCurrentCorrect
+                                ? {
+                                    background: colorWithAlpha(appearance.correctColor, 0.14),
+                                    color: isDarkOptions ? '#9CE0CE' : appearance.correctColor,
+                                    borderColor: colorWithAlpha(appearance.correctColor, 0.42),
                                   }
-                                />
-                              </motion.div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Show Explanation Toggle Button when collapsed or drawer style closed */}
-                        {chosen && hasAnyExplanation && appearance.explanationDisplayStyle !== 'card' && !isExplanationExpanded && (
-                          <div className="pt-1 flex justify-start">
-                            <button
-                              type="button"
-                              onClick={() => setIsExplanationExpanded(true)}
-                              className="px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all hover:opacity-90"
-                              style={{
-                                background: isDarkOptions ? colorWithAlpha(appearance.accentColor, 0.2) : '#F5EFE4',
-                                color: isDarkOptions ? '#e2e8f0' : '#6E5736',
-                                borderColor: isDarkOptions ? colorWithAlpha(appearance.accentColor, 0.4) : '#DECFAF',
-                              }}
-                            >
-                              <BookOpen className="w-3.5 h-3.5" />
-                              <span>{appearance.explanationDisplayStyle === 'drawer' ? 'Open Explanation Drawer' : 'Show Explanation'}</span>
-                              <ChevronDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                                : {
+                                    background: colorWithAlpha(appearance.incorrectColor, 0.14),
+                                    color: isDarkOptions ? '#F4BFC5' : appearance.incorrectColor,
+                                    borderColor: colorWithAlpha(appearance.incorrectColor, 0.42),
+                                  }
+                            }
+                          >
+                            {isCurrentCorrect ? '✓ Correct Option' : '✕ Incorrect Selection'}
+                          </span>
                         )}
                       </div>
-                    </div>
 
-                    {/* === BOX 3: PARAGRAPH-ALIGNED BILINGUAL EXPLANATION CARD (Beside on RIGHT on desktop or Below) === */}
-                    {showExplanationCard && (
-                      <motion.div
-                        initial={appearance.reducedMotion ? false : { opacity: 0, y: appearance.explanationDisplayStyle === 'drawer' ? 14 : 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className={`${
-                          isSplitDesktop
-                            ? 'lg:col-span-5 lg:sticky lg:top-4 min-w-0'
-                            : appearance.explanationDisplayStyle === 'drawer'
-                              ? 'w-full min-w-0 ring-1 ring-black/5'
-                              : 'w-full min-w-0'
-                        } relative overflow-hidden p-4 sm:p-5 space-y-2.5 transition-all`}
-                        style={{
-                          background: appearanceRt.explanationBgResolved,
-                          color: appearance.explanationText,
-                          borderRadius: `${appearance.questionRadius}px`,
-                          borderWidth: resolvedBorderWidth,
-                          borderStyle: 'solid',
-                          borderColor: resolvedExplanationBorderColor,
-                          boxShadow:
-                            appearance.explanationDisplayStyle === 'drawer'
-                              ? '0 -6px 24px -10px rgba(15, 23, 42, 0.16), 0 8px 24px -10px rgba(15, 23, 42, 0.12)'
-                              : effectiveCardShadow,
-                          backdropFilter: appearanceRt.glassBackdrop,
-                        }}
-                      >
-                        {appearance.explanationDisplayStyle === 'drawer' && (
-                          <div className="mx-auto w-10 h-1 rounded-full opacity-30 mb-1" style={{ background: appearance.explanationText }} />
-                        )}
-                        {appearance.animatedAccentBorder && (
-                          <div
-                            className="absolute top-0 inset-x-0 h-1"
-                            style={{
-                              background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})`,
-                            }}
-                          />
-                        )}
+                      {/* Individual Synchronized Bilingual Option Rows */}
+                      <div className="space-y-2 text-left">
+                        {bilingualCurrentQ.optionKeys.map((optKey, optIdx) => {
+                          const isSelected = chosen === optKey;
+                          const isCorrectOpt = currentQ.correctOption === optKey;
 
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: colorWithAlpha(appearance.explanationText, 0.14) }}>
-                          <div
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border"
+                          return (
+                            <BilingualOptionRow
+                              key={optKey}
+                              optKey={optKey}
+                              entryIndex={optIdx}
+                              englishText={bilingualCurrentQ.english.options[optKey]}
+                              englishAvailable={bilingualCurrentQ.english.optionAvailability[optKey]}
+                              secondaryText={bilingualCurrentQ.secondary.options[optKey]}
+                              secondaryAvailable={bilingualCurrentQ.secondary.optionAvailability[optKey]}
+                              secondaryLang={bilingualCurrentQ.secondaryLang}
+                              isSelected={isSelected}
+                              isCorrect={isCorrectOpt}
+                              hasAnswered={Boolean(chosen)}
+                              revealAnswers={true}
+                              disabled={Boolean(chosen)}
+                              textStyle={optionScaledStyle}
+                              appearance={appearance}
+                              appearanceRt={appearanceRt}
+                              onClick={(e) => handleSelectOption(optKey, e)}
+                              trailingIndicator={
+                                chosen && isCorrectOpt ? (
+                                  <CheckCircle2
+                                    className="w-5 h-5 shrink-0"
+                                    style={{ color: isDarkOptions ? '#6ee7b7' : appearance.correctColor }}
+                                  />
+                                ) : chosen && isSelected && !isCorrectOpt ? (
+                                  <XCircle
+                                    className="w-5 h-5 shrink-0"
+                                    style={{ color: isDarkOptions ? '#fda4af' : appearance.incorrectColor }}
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+
+                      {/* Show Explanation Toggle Button when collapsed or drawer style closed */}
+                      {chosen && hasAnyExplanation && appearance.explanationDisplayStyle !== 'card' && !isExplanationExpanded && (
+                        <div className="pt-1 flex justify-start">
+                          <button
+                            type="button"
+                            onClick={() => setIsExplanationExpandedForCurrent(true)}
+                            className="px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors hover:opacity-90"
                             style={{
-                              background: isDarkExplanation ? colorWithAlpha(appearance.accentColor, 0.2) : '#F3ECE0',
-                              borderColor: isDarkExplanation ? colorWithAlpha(appearance.accentColor, 0.4) : '#DECFAF',
-                              color: isDarkExplanation ? '#f1f5f9' : '#735B3A',
+                              background: isDarkOptions ? colorWithAlpha(appearance.accentColor, 0.2) : '#F5EFE4',
+                              color: isDarkOptions ? '#e2e8f0' : '#6E5736',
+                              borderColor: isDarkOptions ? colorWithAlpha(appearance.accentColor, 0.4) : '#DECFAF',
                             }}
                           >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>Explanation · {bilingualLangPair.primary.name} / {bilingualLangPair.secondary.nativeName}</span>
-                          </div>
-                          {appearance.explanationDisplayStyle !== 'card' && (
-                            <button
-                              type="button"
-                              onClick={() => setIsExplanationExpanded(false)}
-                              className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                              style={{
-                                background: isDarkExplanation ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.75)',
-                                borderColor: resolvedExplanationBorderColor,
-                                color: appearance.explanationText,
-                              }}
-                            >
-                              <span>Hide</span>
-                              <ChevronUp className="w-3 h-3" />
-                            </button>
-                          )}
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>{appearance.explanationDisplayStyle === 'drawer' ? 'Open Explanation Drawer' : 'Show Explanation'}</span>
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
                         </div>
+                      )}
+                    </div>
+                  </div>
 
-                        <BilingualExplanationBlock
-                          pair={bilingualCurrentQ}
-                          textStyle={explanationScaledStyle}
-                          appearance={appearance}
-                          appearanceRt={appearanceRt}
-                          hideHeader={true}
-                          className="shadow-none"
+                  {/* === BOX 3: PARAGRAPH-ALIGNED BILINGUAL EXPLANATION CARD (Beside on RIGHT on desktop or Below) === */}
+                  {showExplanationCard && (
+                    <div
+                      key={`ca-exp-${currentQId}`}
+                      className={`${
+                        isSplitDesktop
+                          ? 'lg:col-span-5 lg:sticky lg:top-4 min-w-0'
+                          : appearance.explanationDisplayStyle === 'drawer'
+                            ? 'w-full min-w-0 ring-1 ring-black/5'
+                            : 'w-full min-w-0'
+                      } relative overflow-hidden p-3 sm:p-4 space-y-2 ${
+                        appearance.reducedMotion
+                          ? ''
+                          : appearance.explanationDisplayStyle === 'drawer'
+                            ? 'mcq-explanation-drawer-enter'
+                            : 'mcq-explanation-enter'
+                      }`}
+                      style={{
+                        background: appearanceRt.explanationBgResolved,
+                        color: appearance.explanationText,
+                        borderRadius: `${appearance.questionRadius}px`,
+                        borderWidth: resolvedBorderWidth,
+                        borderStyle: 'solid',
+                        borderColor: resolvedExplanationBorderColor,
+                        boxShadow:
+                          appearance.explanationDisplayStyle === 'drawer'
+                            ? '0 -6px 24px -10px rgba(15, 23, 42, 0.16), 0 8px 24px -10px rgba(15, 23, 42, 0.12)'
+                            : effectiveCardShadow,
+                        backdropFilter: appearanceRt.glassBackdrop,
+                      }}
+                    >
+                      {appearance.explanationDisplayStyle === 'drawer' && (
+                        <div className="mx-auto w-10 h-1 rounded-full opacity-30 mb-1" style={{ background: appearance.explanationText }} />
+                      )}
+                      {appearance.animatedAccentBorder && (
+                        <div
+                          className="absolute top-0 inset-x-0 h-1"
+                          style={{
+                            background: `linear-gradient(90deg, ${appearance.accentColor}, ${appearance.secondaryAccent})`,
+                          }}
                         />
-                      </motion.div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: colorWithAlpha(appearance.explanationText, 0.14) }}>
+                        <div
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border"
+                          style={{
+                            background: isDarkExplanation ? colorWithAlpha(appearance.accentColor, 0.2) : '#F3ECE0',
+                            borderColor: isDarkExplanation ? colorWithAlpha(appearance.accentColor, 0.4) : '#DECFAF',
+                            color: isDarkExplanation ? '#f1f5f9' : '#735B3A',
+                          }}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Explanation · {bilingualLangPair.primary.name} / {bilingualLangPair.secondary.nativeName}</span>
+                        </div>
+                        {appearance.explanationDisplayStyle !== 'card' && (
+                          <button
+                            type="button"
+                            onClick={() => setIsExplanationExpandedForCurrent(false)}
+                            className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            style={{
+                              background: isDarkExplanation ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.75)',
+                              borderColor: resolvedExplanationBorderColor,
+                              color: appearance.explanationText,
+                            }}
+                          >
+                            <span>Hide</span>
+                            <ChevronUp className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+
+                      <BilingualExplanationBlock
+                        pair={bilingualCurrentQ}
+                        textStyle={explanationScaledStyle}
+                        appearance={appearance}
+                        appearanceRt={appearanceRt}
+                        hideHeader={true}
+                        className="shadow-none"
+                      />
+                    </div>
+                  )}
+                </motion.div>
               )}
 
               {/* Bottom Progress Bar */}
@@ -1576,7 +1555,7 @@ export default function CurrentAffairsMcqRunner({
       {/* Bottom Navigation Footer */}
       {!isSubmitted && questions.length > 0 && (
         <footer
-          className={`${appearance.stickyBottomNav ? 'sticky bottom-0' : ''} relative z-20 shrink-0 border-t px-3.5 sm:px-6 lg:px-10 py-3 backdrop-blur-xl transition-colors`}
+          className={`${appearance.stickyBottomNav ? 'sticky bottom-0' : ''} relative z-20 shrink-0 border-t px-3 sm:px-5 py-2 backdrop-blur-xl transition-colors`}
           style={{
             background: footerBg,
             borderColor: resolvedNeutralBorderColor,

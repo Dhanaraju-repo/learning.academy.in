@@ -90,6 +90,7 @@ import FileUploadStatusModal from './FileUploadStatusModal';
 import FileDeleteConfirmModal from './FileDeleteConfirmModal';
 import ContentUploadReportModal, { DetailedUploadReport, UploadRecordIssue, SuccessfulRecordSummary } from './ContentUploadReportModal';
 import CarouselTransitionStudio from './admin/CarouselTransitionStudio';
+import AdminPracticeAnimationStudio from './admin/AdminPracticeAnimationStudio';
 import BackButton from './ui/BackButton';
 import { registerBackLayer, pushBrowserHistoryStep } from '../lib/backNavigation';
 
@@ -242,7 +243,7 @@ export default function AdminPanel({
   const [selectedAppId, setSelectedAppId] = useState<string>(activeApp.id);
   const selectedAdminApp = state.apps.find(a => a.id === selectedAppId) || activeApp;
 
-  type AdminTabId = 'content' | 'syllabus' | 'coupons' | 'subscriptions' | 'payment-gateways' | 'mock-tests-control' | 'posters' | 'notifications' | 'current-affairs' | 'revenue' | 'reports' | 'dashboard' | 'app-settings' | 'app-network' | 'support-settings' | 'carousel-transitions' | 'translations';
+  type AdminTabId = 'content' | 'syllabus' | 'coupons' | 'subscriptions' | 'payment-gateways' | 'mock-tests-control' | 'posters' | 'notifications' | 'current-affairs' | 'revenue' | 'reports' | 'dashboard' | 'app-settings' | 'app-network' | 'support-settings' | 'carousel-transitions' | 'practice-animations' | 'translations';
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const tabHistoryRef = useRef<AdminTabId[]>(['dashboard']);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -392,6 +393,7 @@ export default function AdminPanel({
         { id: 'subscriptions', label: 'Subscription Plans', icon: CreditCard, adminOnly: true, count: state.subscriptions.length },
         { id: 'payment-gateways', label: 'Payment Gateways', icon: Wallet, adminOnly: true, count: 3 },
         { id: 'carousel-transitions', label: 'Login Carousel Studio', icon: Sparkles, adminOnly: true },
+        { id: 'practice-animations', label: 'Practice Animations', icon: Zap, adminOnly: true },
         { id: 'support-settings', label: 'Support & Contact Details', icon: HelpCircle, adminOnly: true },
       ]
     }
@@ -7926,6 +7928,17 @@ export default function AdminPanel({
               currentAdminEmail={adminEmail}
               selectedAppId={selectedAppId}
               onSelectApp={setSelectedAppId}
+            />
+          )}
+
+          {/* TAB 15: MCQ PRACTICE ANIMATION STUDIO */}
+          {activeTab === 'practice-animations' && (
+            <AdminPracticeAnimationStudio
+              state={state}
+              selectedAppId={selectedAppId}
+              onSelectApp={setSelectedAppId}
+              onSaveState={onSaveState}
+              adminEmail={adminEmail}
             />
           )}
 

@@ -666,7 +666,7 @@ export default function SettingsModal({
 
             {/* TAB 3: PRACTICE APPEARANCE STUDIO */}
             {activeTab === 'theme' && (
-              <McqThemeCustomizer isDesktopMode={isDesktopMode} />
+              <McqThemeCustomizer isDesktopMode={isDesktopMode} appId={activeApp?.id} />
             )}
 
             {/* TAB 4: SPACING & CONTRAST */}

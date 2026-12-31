@@ -22,13 +22,16 @@ export const DEFAULT_MOTION_CONFIG: PracticeMotionConfig = {
 const STORAGE_KEY = 'aspirant_practice_motion_config';
 const EVENT_NAME = 'aspirant_practice_motion_changed';
 
+const USER_TOUCHED_ANIM_KEYS_STORAGE = 'aspirant_mcq_user_touched_anim_keys';
+const USER_TOUCHED_ANIM_EVENT = 'aspirant_mcq_user_touched_anim_changed';
+
 export function getSavedMotionConfig(): PracticeMotionConfig {
   if (typeof window === 'undefined') return DEFAULT_MOTION_CONFIG;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      // Check system preference
-      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const prefersReduced =
+        typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (prefersReduced) {
         return { ...DEFAULT_MOTION_CONFIG, style: 'minimal', reducedMotion: true };
       }
@@ -53,6 +56,19 @@ export function saveMotionConfig(config: Partial<PracticeMotionConfig>): Practic
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: updated }));
+
+      // Mark user-touched motion keys so Admin default policy respects user's explicit changes
+      const touchedRaw = localStorage.getItem(USER_TOUCHED_ANIM_KEYS_STORAGE);
+      const touched = new Set<string>(touchedRaw ? JSON.parse(touchedRaw) : []);
+      if ('style' in config) touched.add('motionStyle');
+      if ('enable3dDepth' in config) touched.add('enable3dDepth');
+      if ('reducedMotion' in config) {
+        touched.add('motionReducedMotion');
+        touched.add('reducedMotion');
+      }
+      const nextArr = Array.from(touched);
+      localStorage.setItem(USER_TOUCHED_ANIM_KEYS_STORAGE, JSON.stringify(nextArr));
+      window.dispatchEvent(new CustomEvent(USER_TOUCHED_ANIM_EVENT, { detail: nextArr }));
     } catch (e) {
       console.warn('Failed to save motion config:', e);
     }
@@ -61,20 +77,23 @@ export function saveMotionConfig(config: Partial<PracticeMotionConfig>): Practic
 }
 
 /**
- * Returns Framer Motion animation variants tailored to the chosen style and direction.
- * Ensures 0ms latency for answering options and clean transition between cards.
+ * Returns GPU-composited Framer Motion entrance variants tailored to the chosen style and direction.
+ * Never lingers exiting stale questions on Next/Prev swap — incoming card animates crisply from initial -> animate.
  */
 export function getQuestionMotionVariants(
   style: PracticeAnimationStyle,
   slideDir: number = 1,
-  reducedMotion: boolean = false
+  reducedMotion: boolean = false,
+  smoothTransitions: boolean = true
 ) {
+  const speedMultiplier = smoothTransitions ? 1 : 0.45;
+
   if (reducedMotion || style === 'minimal') {
     return {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      exit: { opacity: 0 },
-      transition: { duration: 0.08, ease: 'linear' },
+      initial: { opacity: 1, x: 0, y: 0, scale: 1 },
+      animate: { opacity: 1, x: 0, y: 0, scale: 1 },
+      exit: { opacity: 1, x: 0, y: 0, scale: 1 },
+      transition: { duration: 0, ease: 'linear' as const },
     };
   }
 
@@ -82,8 +101,8 @@ export function getQuestionMotionVariants(
     return {
       initial: {
         opacity: 0,
-        x: slideDir * 40,
-        scale: 0.98,
+        x: slideDir >= 0 ? 22 : -22,
+        scale: 0.992,
       },
       animate: {
         opacity: 1,
@@ -92,12 +111,11 @@ export function getQuestionMotionVariants(
       },
       exit: {
         opacity: 0,
-        x: slideDir * -40,
-        scale: 0.98,
+        x: slideDir >= 0 ? -18 : 18,
       },
       transition: {
-        duration: 0.22,
-        ease: [0.16, 1, 0.3, 1], // Fluid cubic bezier spring
+        duration: 0.21 * speedMultiplier,
+        ease: [0.16, 1, 0.3, 1] as [number, number, number, number],
       },
     };
   }
@@ -106,7 +124,7 @@ export function getQuestionMotionVariants(
     return {
       initial: {
         opacity: 0,
-        scale: 0.98,
+        scale: 0.99,
         y: 6,
       },
       animate: {
@@ -116,36 +134,36 @@ export function getQuestionMotionVariants(
       },
       exit: {
         opacity: 0,
-        scale: 0.98,
-        y: -6,
+        y: -4,
       },
       transition: {
-        duration: 0.18,
-        ease: 'easeOut',
+        duration: 0.18 * speedMultiplier,
+        ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
       },
     };
   }
 
-  // Smooth 2D page-turn entrance/exit (avoids 3D plane intersection artifacts on mobile GPUs)
+  // '3d-flip': Crisp subtle page-turn tilt entrance (GPU-composited without backface disappearance flicker)
   return {
     initial: {
       opacity: 0,
-      x: slideDir > 0 ? 28 : -28,
-      scale: 0.98,
+      x: slideDir >= 0 ? 20 : -20,
+      rotateY: slideDir >= 0 ? 5 : -5,
+      scale: 0.988,
     },
     animate: {
       opacity: 1,
       x: 0,
+      rotateY: 0,
       scale: 1,
     },
     exit: {
       opacity: 0,
-      x: slideDir > 0 ? -28 : 28,
-      scale: 0.98,
+      x: slideDir >= 0 ? -16 : 16,
     },
     transition: {
-      duration: 0.22,
-      ease: [0.22, 1, 0.36, 1],
+      duration: 0.22 * speedMultiplier,
+      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
     },
   };
 }
