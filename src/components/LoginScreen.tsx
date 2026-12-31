@@ -13,6 +13,7 @@ import {
   loginWithEmailPassword,
   resetUserPassword,
   loginWithSupabaseGoogle,
+  resendVerificationEmailForUser,
 } from '../lib/supabase';
 import LearningAcademyLogo from './auth/LearningAcademyLogo';
 import { syncUserProfileToSupabase, getResolvedCarouselConfig, fetchLoginCarouselConfigsFromSupabase } from '../services/supabaseService';
@@ -43,18 +44,6 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
   const appSupportsTelugu = activeApp?.locale === 'te' || activeApp?.id?.includes('-te') || (activeApp?.mediums && activeApp?.mediums.includes('Telugu'));
   const brandName = 'learning-academy.in';
 
-  // Environment detection: Demo login is active ONLY in development / demo environments
-  const isDevEnvironment =
-    Boolean(import.meta.env.DEV) ||
-    import.meta.env.MODE === 'development' ||
-    (typeof window !== 'undefined' && (
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1' ||
-      window.location.hostname.includes('ais-dev') ||
-      window.location.hostname.includes('run.app') ||
-      window.location.port === '3000'
-    ));
-
   // Form Inputs
   const [emailAddress, setEmailAddress] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
@@ -63,6 +52,8 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
   // UI & Feedback States
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -125,9 +116,10 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
     setIsGoogleSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
+    setPendingVerificationEmail(null);
     try {
       const res = await loginWithSupabaseGoogle();
-      if (res.user) {
+      if (res.user && res.user.emailVerified) {
         await syncUserProfileToSupabase(res.user);
         localStorage.setItem(`aspirant_user_logged_in_${activeApp?.id || 'app'}`, 'true');
         localStorage.setItem('aspirant_user_logged_in', 'true');
@@ -153,17 +145,63 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
     }
   };
 
+  const handleResendVerification = async () => {
+    const targetEmail = (pendingVerificationEmail || emailAddress).trim().toLowerCase();
+    if (!targetEmail || !emailPassword) {
+      setErrorMsg(
+        language === 'te'
+          ? 'ధృవీకరణ లింక్‌ను మళ్లీ పంపడానికి దయచేసి మీ ఈమెయిల్ మరియు పాస్‌వర్డ్ నమోదు చేయండి.'
+          : 'Please enter your email and password above to resend the verification email.'
+      );
+      return;
+    }
+
+    setIsResendingVerification(true);
+    setErrorMsg('');
+    try {
+      const result = await resendVerificationEmailForUser(targetEmail, emailPassword);
+      if (result.alreadyVerified && result.user) {
+        await syncUserProfileToSupabase(result.user);
+        localStorage.setItem(`aspirant_user_logged_in_${activeApp?.id || 'app'}`, 'true');
+        localStorage.setItem('aspirant_user_logged_in', 'true');
+        localStorage.setItem('aspirant_user_uid', result.user.uid);
+        if (result.user.email) localStorage.setItem('aspirant_user_email', result.user.email);
+        setPendingVerificationEmail(null);
+        setSuccessMsg(language === 'te' ? 'మీ ఈమెయిల్ ఇప్పటికే ధృవీకరించబడింది! లాగిన్ అవుతోంది...' : 'Email verified! Signing you in...');
+        setTimeout(() => {
+          onLoginSuccess();
+        }, 300);
+        return;
+      }
+      setSuccessMsg(
+        language === 'te'
+          ? `కొత్త ధృవీకరణ లింక్ ${targetEmail} కి పంపబడింది. దయచేసి మీ ఇన్బాక్స్ (లేదా Spam ఫోల్డర్) తనిఖీ చేసి లింక్ క్లిక్ చేయండి.`
+          : `Verification link sent to ${targetEmail}. Please check your inbox (or spam folder), click the verification link, and then sign in.`
+      );
+    } catch (err: any) {
+      let msg = err?.message || 'Could not resend verification email.';
+      if (err?.code === 'auth/too-many-requests') {
+        msg = 'Verification email was already sent recently. Please check your inbox or wait a minute before requesting another.';
+      } else if (err?.code === 'auth/invalid-credential' || err?.code === 'auth/wrong-password' || err?.code === 'auth/user-not-found') {
+        msg = 'Invalid email or password. Please enter the password you registered with.';
+      }
+      setErrorMsg(msg);
+    } finally {
+      setIsResendingVerification(false);
+    }
+  };
+
   const handleEmailAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
     const email = emailAddress.trim().toLowerCase();
 
-    if (!email || !email.includes('@')) {
+    if (!email || !email.includes('@') || !email.includes('.')) {
       setErrorMsg(
         language === 'te'
-          ? 'దయచేసి సరైన ఈమెయిల్ చిరునామాను నమోదు చేయండి.'
-          : 'Please enter a valid email address.'
+          ? 'దయచేసి సరైన, అసలైన ఈమెయిల్ చిరునామాను నమోదు చేయండి.'
+          : 'Please enter a valid, genuine email address.'
       );
       return;
     }
@@ -194,51 +232,52 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
       return;
     }
 
-    // Demo Account Email Login (Development / Demo Environment Only)
-    if (isDevEnvironment && emailPassword === '123456' && (email === 'demo@aspirant.app' || email.includes('demo'))) {
-      setIsSubmitting(true);
-      const demoUser = {
-        uid: 'usr_demo_appsc_group2',
-        displayName: 'Demo Aspirant (learning-academy.in)',
-        email: 'demo@aspirant.app',
-        emailVerified: true,
-      };
-      try {
-        await syncUserProfileToSupabase(demoUser as any);
-      } catch (syncErr) {
-        console.warn('Demo profile sync notice:', syncErr);
-      }
-      localStorage.setItem(`aspirant_user_logged_in_${activeApp?.id || 'app'}`, 'true');
-      localStorage.setItem('aspirant_user_logged_in', 'true');
-      localStorage.setItem('aspirant_user_uid', demoUser.uid);
-      localStorage.setItem('aspirant_user_email', demoUser.email);
-      setSuccessMsg(language === 'te' ? 'విజయవంతంగా లాగిన్ అయ్యారు!' : 'Signed in successfully!');
-      setTimeout(() => {
-        onLoginSuccess();
-      }, 300);
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       if (emailAuthMode === 'register') {
-        const authRes: any = await registerWithEmailPassword(email, emailPassword, emailDisplayName.trim() || undefined);
-        if (authRes) {
-          await syncUserProfileToSupabase(authRes);
+        const regRes: any = await registerWithEmailPassword(email, emailPassword, emailDisplayName.trim() || undefined);
+        if (regRes?.verificationRequired) {
+          setPendingVerificationEmail(regRes.email || email);
+          setEmailAuthMode('signin');
+          setSuccessMsg(
+            language === 'te'
+              ? `${regRes.email || email} కు ధృవీకరణ లింక్ పంపబడింది. మీ ఇన్బాక్స్‌లోని లింక్‌ను క్లిక్ చేసి ధృవీకరించిన తర్వాతే లాగిన్ చేయగలరు.`
+              : `Verification link sent to ${regRes.email || email}. Only genuine verified email IDs can sign in — please click the link in your inbox, then sign in.`
+          );
+          return;
         }
-        setSuccessMsg(
-          language === 'te'
-            ? 'ఖాతా విజయవంతంగా సృష్టించబడింది! స్వాగతం.'
-            : 'Account created successfully! Welcome to the portal.'
-        );
-        setTimeout(() => {
-          onLoginSuccess();
-        }, 300);
+        if (regRes?.user && regRes.user.emailVerified) {
+          await syncUserProfileToSupabase(regRes.user);
+          localStorage.setItem(`aspirant_user_logged_in_${activeApp?.id || 'app'}`, 'true');
+          localStorage.setItem('aspirant_user_logged_in', 'true');
+          localStorage.setItem('aspirant_user_uid', regRes.user.uid);
+          if (regRes.user.email) localStorage.setItem('aspirant_user_email', regRes.user.email);
+          setSuccessMsg(
+            language === 'te'
+              ? 'ఖాతా విజయవంతంగా సృష్టించబడింది! స్వాగతం.'
+              : 'Account created successfully! Welcome to the portal.'
+          );
+          setTimeout(() => {
+            onLoginSuccess();
+          }, 300);
+        }
       } else {
         const authRes: any = await loginWithEmailPassword(email, emailPassword);
-        if (authRes) {
-          await syncUserProfileToSupabase(authRes);
+        if (!authRes || !authRes.emailVerified) {
+          setPendingVerificationEmail(email);
+          setErrorMsg(
+            language === 'te'
+              ? 'ఈ ఈమెయిల్ ఇంకా ధృవీకరించబడలేదు. దయచేసి మీ ఇన్బాక్స్‌లోని ధృవీకరణ లింక్‌ను క్లిక్ చేయండి.'
+              : `Please verify your email address (${email}) using the link sent to your inbox before signing in.`
+          );
+          return;
         }
+        setPendingVerificationEmail(null);
+        await syncUserProfileToSupabase(authRes);
+        localStorage.setItem(`aspirant_user_logged_in_${activeApp?.id || 'app'}`, 'true');
+        localStorage.setItem('aspirant_user_logged_in', 'true');
+        localStorage.setItem('aspirant_user_uid', authRes.uid);
+        if (authRes.email) localStorage.setItem('aspirant_user_email', authRes.email);
         setSuccessMsg(
           language === 'te'
             ? 'విజయవంతంగా లాగిన్ అయ్యారు!'
@@ -251,17 +290,22 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
     } catch (err: any) {
       console.warn('Email authentication notice:', err);
       let friendlyMsg = err.message || 'Authentication failed. Please verify credentials.';
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+      if (err.code === 'auth/email-not-verified') {
+        setPendingVerificationEmail(err.email || email);
+        friendlyMsg = language === 'te'
+          ? `ఈమెయిల్ ధృవీకరణ అవసరం: ${err.email || email} కు పంపిన ధృవీకరణ లింక్‌ను క్లిక్ చేసిన తర్వాతే లాగిన్ చేయగలరు.`
+          : err.message;
+      } else if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
         friendlyMsg = language === 'te' 
-          ? 'ఈమెయిల్ లేదా పాస్‌వర్డ్ సరైనది కాదు.' 
-          : 'Invalid email or password. If you are a new user, click Create Account.';
+          ? 'ఈ ఈమెయిల్ ఇంకా నమోదు కాలేదు లేదా పాస్‌వర్డ్ తప్పుగా ఉంది. దయచేసి సరైన వివరాలు నమోదు చేయండి.' 
+          : 'No registered account found for this email or incorrect password. Uncreated email IDs cannot sign in.';
       } else if (err.code === 'auth/email-already-in-use') {
         if (err.message && err.message.toLowerCase().includes('google')) {
           friendlyMsg = err.message;
         } else {
           friendlyMsg = language === 'te'
             ? 'ఈ ఈమెయిల్ ఇప్పటికే నమోదు చేయబడింది. దయచేసి సైన్ ఇన్ చేయండి.'
-            : 'Email is already registered. Please click Sign In.';
+            : 'Email is already registered. Please sign in (and verify your inbox link if not yet verified).';
         }
       }
       setErrorMsg(friendlyMsg);
@@ -388,6 +432,29 @@ export default function LoginScreen({ activeApp, onLoginSuccess, onOpenLegal }: 
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {pendingVerificationEmail && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300/90 text-amber-950 text-xs font-semibold space-y-2 shadow-xs">
+                    <p className="leading-snug">
+                      {language === 'te'
+                        ? `ధృవీకరణ పెండింగ్‌లో ఉంది: ${pendingVerificationEmail}. మీ ఇన్బాక్స్ (లేదా Spam) లోని లింక్ క్లిక్ చేసి తిరిగి సైన్ ఇన్ చేయండి.`
+                        : `Verification pending for ${pendingVerificationEmail}. Click the link in your inbox (or spam folder), then click Sign In.`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      disabled={isResendingVerification}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCw className={`w-3.5 h-3.5 ${isResendingVerification ? 'animate-spin' : ''}`} />
+                      <span>
+                        {isResendingVerification
+                          ? (language === 'te' ? 'పంపుతోంది...' : 'Sending...')
+                          : (language === 'te' ? 'ధృవీకరణ లింక్ మళ్లీ పంపండి' : 'Resend Verification Email')}
+                      </span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Google Sign-In Button + Divider */}
                 <div className="space-y-3.5">

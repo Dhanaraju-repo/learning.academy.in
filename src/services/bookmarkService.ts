@@ -251,7 +251,8 @@ export async function toggleBookmarkMCQ(params: {
     const updated = currentBookmarks.filter((b) => b.id !== existing.id);
     saveLocalBookmarks(updated);
     emitBookmarksChanged(updated);
-    await deleteBookmarkFromFirestore(existing.id);
+    const deleteId = existing.id.startsWith(`${effectiveUserId}_`) ? existing.id : bookmarkId;
+    await deleteBookmarkFromFirestore(deleteId);
     return { updatedBookmarks: updated, isBookmarkedNow: false };
   } else {
     let subjectName = '';
@@ -333,7 +334,8 @@ export async function toggleBookmarkCA(params: {
     const updated = currentBookmarks.filter((b) => b.id !== existing.id);
     saveLocalBookmarks(updated);
     emitBookmarksChanged(updated);
-    await deleteBookmarkFromFirestore(existing.id);
+    const deleteId = existing.id.startsWith(`${effectiveUserId}_`) ? existing.id : bookmarkId;
+    await deleteBookmarkFromFirestore(deleteId);
     return { updatedBookmarks: updated, isBookmarkedNow: false };
   } else {
     const newBookmark: BookmarkItem = {

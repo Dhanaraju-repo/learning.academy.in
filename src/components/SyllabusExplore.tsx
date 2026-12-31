@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AppConfig, Question, Subject, Topic, Unit } from '../types';
 import { 
-  BookOpen, ChevronRight, Layers, ArrowLeft, Loader2, Compass, Award, 
+  BookOpen, ChevronRight, Layers, ArrowLeft, Compass, Award, 
   ShieldCheck, TrendingUp, Zap, BarChart2, Check, ArrowUpRight, X, Sparkles,
   Folder, ChevronDown, CheckCircle2, CircleDot, PlayCircle, Target, Lock, Crown
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import SubtopicsView from './SubtopicsView';
 import LevelSetsView from './LevelSetsView';
 import TheoryReaderModal from './TheoryReaderModal';
@@ -18,6 +17,7 @@ import {
   ReferenceStatStrip,
   computeSetsFromQuestions,
   computeTopicCompletionPercentage,
+  preloadCardImages,
 } from '../lib/subjectVisuals';
 import {
   hasSubjectAccess,
@@ -48,7 +48,14 @@ export default function SyllabusExplore({
   onOpenSubscriptionPlans,
   selectedLanguage,
 }: SyllabusExploreProps) {
+  const isReturningFromPracticeInitial =
+    typeof window !== 'undefined' &&
+    localStorage.getItem('aspirant_returning_from_practice') === 'true';
+
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(() => {
+    if (!isReturningFromPracticeInitial && initialSubjectId) {
+      return initialSubjectId;
+    }
     try {
       const saved = localStorage.getItem(`syllabus_selected_subject_id_${activeApp.id}`);
       if (saved) return saved;
@@ -58,6 +65,9 @@ export default function SyllabusExplore({
   
   // Active selected unit (null means showing Units overview/list)
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(() => {
+    if (!isReturningFromPracticeInitial && initialSubjectId) {
+      return null;
+    }
     try {
       const saved = localStorage.getItem(`syllabus_selected_unit_id_${activeApp.id}`);
       if (saved) return saved;
@@ -71,13 +81,15 @@ export default function SyllabusExplore({
     unitName: string;
     topic: Topic;
   } | null>(() => {
+    if (!isReturningFromPracticeInitial && initialSubjectId) {
+      return null;
+    }
     try {
       const saved = localStorage.getItem(`syllabus_selected_topic_for_subtopics_${activeApp.id}`);
       if (saved) return JSON.parse(saved);
     } catch (e) {}
     return null;
   });
-  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [readingTheoryTopic, setReadingTheoryTopic] = useState<{ topic: Topic; unitName: string } | null>(null);
   const [refreshVersion, setRefreshVersion] = useState<number>(0);
 
@@ -220,6 +232,17 @@ export default function SyllabusExplore({
 
   const subjectUnits = currentSubject.units || [];
   const totalSubjectTopicsCount = subjectUnits.reduce((acc, u) => acc + (u.topics?.length || 0), 0);
+
+  useEffect(() => {
+    const urls: string[] = [];
+    subjectUnits.forEach((unit, uIdx) => {
+      urls.push(getCuratedUnitImage(unit, currentSubject.name, uIdx));
+      (unit.topics || []).forEach((topic, tIdx) => {
+        urls.push(getCuratedTopicImage(topic, unit, currentSubject.name, tIdx));
+      });
+    });
+    preloadCardImages(urls);
+  }, [currentSubject.id, currentSubject.name, subjectUnits]);
 
   // Match consolidated appId across all supported languages of this exam
   const appQuestions = useMemo(() => {
@@ -486,13 +509,9 @@ export default function SyllabusExplore({
 
   const handleSubjectChange = (subId: string) => {
     if (subId === selectedSubjectId) return;
-    setIsLoading(true);
     setSelectedSubjectId(subId);
     setSelectedUnitId(null);
     setSelectedTopicForSubtopics(null);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 150);
   };
 
   // Helper for Subject icon
@@ -543,29 +562,27 @@ export default function SyllabusExplore({
   // If subtopic screen is open
   if (selectedTopicForSubtopics) {
     return (
-      <div className="screen-open-combo">
-        <SubtopicsView
-          activeApp={activeApp}
-          subjectId={currentSubject.id}
-          subjectName={currentSubject.name}
-          unitId={selectedTopicForSubtopics.unitId}
-          unitName={selectedTopicForSubtopics.unitName}
-          topic={selectedTopicForSubtopics.topic}
-          questions={appQuestions}
-          onSelectSubtopic={(sId, uId, tId, sub) => {
-            onSelectSubtopic(sId, uId, tId, sub);
-          }}
-          onSelectSet={(sId, uId, tId, setId, setName, qList) => {
-            if (onSelectSet) {
-              onSelectSet(sId, uId, tId, setId, setName, qList);
-            } else {
-              onSelectSubtopic(sId, uId, tId, `${selectedTopicForSubtopics.topic.name} • ${setName}`);
-            }
-          }}
-          onBack={() => setSelectedTopicForSubtopics(null)}
-          onOpenSubscriptionPlans={onOpenSubscriptionPlans}
-        />
-      </div>
+      <SubtopicsView
+        activeApp={activeApp}
+        subjectId={currentSubject.id}
+        subjectName={currentSubject.name}
+        unitId={selectedTopicForSubtopics.unitId}
+        unitName={selectedTopicForSubtopics.unitName}
+        topic={selectedTopicForSubtopics.topic}
+        questions={appQuestions}
+        onSelectSubtopic={(sId, uId, tId, sub) => {
+          onSelectSubtopic(sId, uId, tId, sub);
+        }}
+        onSelectSet={(sId, uId, tId, setId, setName, qList) => {
+          if (onSelectSet) {
+            onSelectSet(sId, uId, tId, setId, setName, qList);
+          } else {
+            onSelectSubtopic(sId, uId, tId, `${selectedTopicForSubtopics.topic.name} • ${setName}`);
+          }
+        }}
+        onBack={() => setSelectedTopicForSubtopics(null)}
+        onOpenSubscriptionPlans={onOpenSubscriptionPlans}
+      />
     );
   }
 
@@ -685,29 +702,12 @@ export default function SyllabusExplore({
       </div>
 
       {/* 2. Dynamic Content Rendering: Level 1 (Units View) OR Level 2 (Unit Topics View) */}
-      <AnimatePresence mode="wait">
-        {isLoading ? (
-          <motion.div
-            key="loading"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="py-24 flex flex-col items-center justify-center space-y-3 bg-white rounded-3xl border border-slate-200"
-          >
-            <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
-            <p className="text-xs font-bold text-slate-600">Loading {currentSubject?.name}...</p>
-          </motion.div>
-        ) : selectedUnit ? (
+      {selectedUnit ? (
           /* =========================================================================
              LEVEL 2: SELECTED UNIT'S TOPICS VIEW (TROPICAL EMERALD-TEAL TOPICS DASHBOARD)
              ========================================================================= */
-          <motion.div
-            key={`unit-${selectedUnit.id}`}
-            initial={{ opacity: 0, x: 16, scale: 0.975 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -12, scale: 0.985 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="rounded-3xl bg-gradient-to-br from-[#D5FAE8] via-[#D8F6F8] to-[#FFF0CB] border-2 border-teal-300/90 p-3.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 shadow-md screen-open-combo"
+          <div
+            className="rounded-3xl bg-gradient-to-br from-[#D5FAE8] via-[#D8F6F8] to-[#FFF0CB] border-2 border-teal-300/90 p-3.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 shadow-md"
           >
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#0284C7] px-3.5 py-2.5 sm:px-4 sm:py-3 text-white shadow-sm">
               <h3 className="text-sm sm:text-base font-black text-white leading-tight flex items-center gap-2">
@@ -745,15 +745,10 @@ export default function SyllabusExplore({
                   const hasTheory = topic.hasTheory === true || !!topic.theoryContent;
 
                   return (
-                    <motion.div
+                    <div
                       key={topic.id}
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25, delay: idx * 0.03 }}
-                      whileHover={{ y: -3, scale: 1.005 }}
-                      whileTap={{ scale: 0.99 }}
                       onClick={() => handleOpenTopicSubtopics({ unitId: selectedUnit.id, unitName: selectedUnit.name, topic })}
-                      className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg transition-all cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
+                      className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
                     >
                       {/* Prominent Bright Topic Image (Equal to Default Subject Card Size) */}
                       <div className="relative h-52 sm:h-60 md:h-64 w-full overflow-hidden rounded-xl sm:rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -811,7 +806,7 @@ export default function SyllabusExplore({
                           ]}
                         />
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -842,18 +837,13 @@ export default function SyllabusExplore({
                 </p>
               </div>
             )}
-          </motion.div>
+          </div>
         ) : (
           /* =========================================================================
              LEVEL 1: PRIMARY SUBJECT UNITS OVERVIEW (ROYAL PLUM-CORAL UNITS DASHBOARD)
              ========================================================================= */
-          <motion.div
-            key={`units-overview-${currentSubject.id}`}
-            initial={{ opacity: 0, x: 16, scale: 0.975 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -12, scale: 0.985 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="rounded-3xl bg-gradient-to-br from-[#FBE3F2] via-[#F1E2FF] to-[#FFE2D6] border-2 border-fuchsia-300/90 p-3.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 shadow-md screen-open-combo"
+          <div
+            className="rounded-3xl bg-gradient-to-br from-[#FBE3F2] via-[#F1E2FF] to-[#FFE2D6] border-2 border-fuchsia-300/90 p-3.5 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 shadow-md"
           >
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#C026D3] via-[#9333EA] to-[#E11D48] px-3.5 py-2.5 sm:px-4 sm:py-3 text-white shadow-sm">
               <h3 className="text-sm sm:text-base font-black text-white leading-tight flex items-center gap-2">
@@ -897,15 +887,10 @@ export default function SyllabusExplore({
                     }
 
                     return (
-                      <motion.div
+                      <div
                         key={unit.id || uIdx}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.25, delay: uIdx * 0.04 }}
-                        whileHover={{ y: -3, scale: 1.005 }}
-                        whileTap={{ scale: 0.99 }}
                         onClick={() => handleOpenUnit(unit.id)}
-                        className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg transition-all cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
+                        className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
                       >
                         {/* Prominent Bright Unit Image (Equal to Default Subject Card Size) */}
                         <div className="relative h-52 sm:h-60 md:h-64 w-full overflow-hidden rounded-xl sm:rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -949,7 +934,7 @@ export default function SyllabusExplore({
                             ]}
                           />
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
                 </div>
@@ -979,15 +964,10 @@ export default function SyllabusExplore({
                     const hasTheory = topic.hasTheory === true || !!topic.theoryContent;
 
                     return (
-                      <motion.div
+                      <div
                         key={`${unitId}-${topic.id}`}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.25, delay: idx * 0.03 }}
-                        whileHover={{ y: -3, scale: 1.005 }}
-                        whileTap={{ scale: 0.99 }}
                         onClick={() => handleOpenTopicSubtopics({ unitId, unitName, topic })}
-                        className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg transition-all cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
+                        className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
                       >
                         {/* Prominent Bright Topic Image (Equal to Default Subject Card Size) */}
                         <div className="relative h-52 sm:h-60 md:h-64 w-full overflow-hidden rounded-xl sm:rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -1045,7 +1025,7 @@ export default function SyllabusExplore({
                             ]}
                           />
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
                 </div>
@@ -1058,9 +1038,8 @@ export default function SyllabusExplore({
               </div>
             )
           )}
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
 
     {/* Reading Theory Modal */}
     {readingTheoryTopic && (

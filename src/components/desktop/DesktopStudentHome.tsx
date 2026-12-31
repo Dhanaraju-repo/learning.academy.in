@@ -25,7 +25,8 @@ import {
   SmartCardImage, 
   ReferenceStatStrip, 
   computeSetsFromQuestions, 
-  computeTopicCompletionPercentage 
+  computeTopicCompletionPercentage,
+  preloadCardImages,
 } from '../../lib/subjectVisuals';
 import {
   hasActiveAppSubscription,
@@ -231,8 +232,21 @@ export default function DesktopStudentHome({
   }, [appPosters.length, isCarouselHovered]);
 
   // 3. Prelims vs Mains Stage Filter
-  const [subjectFilter, setSubjectFilter] = useState<'prelims' | 'mains'>('prelims');
+  const [subjectFilter, setSubjectFilter] = useState<'prelims' | 'mains'>(() => {
+    const hasPrelims = syllabusList.some(
+      (subj) => subj && (subj.category === 'prelims' || subj.category === 'both' || !subj.category)
+    );
+    const hasMains = syllabusList.some(
+      (subj) => subj && (subj.category === 'mains' || subj.category === 'both')
+    );
+    return !hasPrelims && hasMains ? 'mains' : 'prelims';
+  });
   const subjectsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (syllabusList.length === 0) return;
+    preloadCardImages(syllabusList.map((subj, idx) => getCuratedSubjectImage(subj, idx)));
+  }, [syllabusList]);
 
   const prelimsSubjects = useMemo(
     () => syllabusList.filter(subj => subj && (subj.category === 'prelims' || subj.category === 'both' || !subj.category)),
@@ -734,13 +748,7 @@ export default function DesktopStudentHome({
             </p>
           </div>
         ) : filteredSubjects.length > 0 ? (
-          <motion.div
-            key={subjectFilter}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8"
-          >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
             {filteredSubjects.map((subj, idx) => {
               const subjectImg = getCuratedSubjectImage(subj, idx);
               const cardTheme = getBrightCardTheme(`${subj.id || ''} ${subj.name || ''}`, idx);
@@ -753,12 +761,10 @@ export default function DesktopStudentHome({
               const isUnlocked = isAdminLoggedIn || isFirstFree || isAppSubscribed;
 
               return (
-                <motion.div
+                <div
                   key={subj.id}
-                  whileHover={{ y: -4, scale: 1.006 }}
-                  whileTap={{ scale: 0.99 }}
                   onClick={() => handleStartCard(subj.id)}
-                  className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl transition-all cursor-pointer flex flex-col group relative p-3 sm:p-4`}
+                  className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl hover:-translate-y-1 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-3 sm:p-4`}
                 >
                   {/* Prominent Bright Daylight Subject Image (Bigger & Wider for Desktop: h-72 sm:h-80 lg:h-88) */}
                   <div className="relative h-64 sm:h-72 md:h-80 lg:h-88 w-full overflow-hidden rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -847,10 +853,10 @@ export default function DesktopStudentHome({
                       <span>Explore Units ({units.length})</span>
                     </button>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
-          </motion.div>
+          </div>
         ) : (
           <div className="bg-white rounded-3xl p-12 text-center space-y-4 border border-dashed border-slate-300 shadow-xs">
             <h4 className="text-base font-black text-slate-800">

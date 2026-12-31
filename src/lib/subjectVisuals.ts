@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 export interface BrightCardTheme {
   id: string;
@@ -596,9 +596,27 @@ interface SmartCardImageProps {
   className?: string;
 }
 
+const failedImageUrls = new Set<string>();
+const preloadedImageUrls = new Set<string>();
+
+export function preloadCardImages(urls: string[]): void {
+  if (typeof window === 'undefined' || !Array.isArray(urls)) return;
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
+    if (!url || failedImageUrls.has(url) || preloadedImageUrls.has(url)) continue;
+    preloadedImageUrls.add(url);
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => {
+      failedImageUrls.add(url);
+    };
+    img.src = url;
+  }
+}
+
 /**
  * Resilient, high-speed image component that guarantees zero broken image icons
- * and maintains bright, natural daylight clarity.
+ * and maintains bright, natural daylight clarity without remount flicker.
  */
 export const SmartCardImage: React.FC<SmartCardImageProps> = ({
   src,
@@ -606,23 +624,40 @@ export const SmartCardImage: React.FC<SmartCardImageProps> = ({
   fallbackLabel,
   className = 'w-full h-full object-cover',
 }) => {
-  const [imgStage, setImgStage] = useState<'primary' | 'secondary' | 'svg'>('primary');
+  const getInitialStage = (targetSrc: string): 'primary' | 'secondary' | 'svg' => {
+    if (!targetSrc || failedImageUrls.has(targetSrc)) {
+      return failedImageUrls.has(SUBJECT_IMAGE_CATALOG.geography) ? 'svg' : 'secondary';
+    }
+    return 'primary';
+  };
+
+  const [imgStage, setImgStage] = useState<'primary' | 'secondary' | 'svg'>(() => getInitialStage(src));
+
+  useEffect(() => {
+    setImgStage(getInitialStage(src));
+  }, [src]);
 
   const resolvedSrc =
     imgStage === 'primary' && src
       ? src
-      : imgStage === 'secondary'
+      : imgStage === 'secondary' && !failedImageUrls.has(SUBJECT_IMAGE_CATALOG.geography)
       ? SUBJECT_IMAGE_CATALOG.geography
       : getDaylightSvgFallback(fallbackLabel || alt);
 
   return React.createElement('img', {
     src: resolvedSrc,
     alt,
-    loading: 'lazy',
+    loading: 'eager',
     decoding: 'async',
     referrerPolicy: 'no-referrer',
     onError: () => {
-      setImgStage((prev) => (prev === 'primary' ? 'secondary' : 'svg'));
+      if (imgStage === 'primary') {
+        if (src) failedImageUrls.add(src);
+        setImgStage(failedImageUrls.has(SUBJECT_IMAGE_CATALOG.geography) ? 'svg' : 'secondary');
+      } else if (imgStage === 'secondary') {
+        failedImageUrls.add(SUBJECT_IMAGE_CATALOG.geography);
+        setImgStage('svg');
+      }
     },
     className,
   });

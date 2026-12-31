@@ -28,6 +28,7 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Verified email check strictly required for all account access & writes
     function isVerifiedUser() {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
@@ -166,7 +167,7 @@ service cloud.firestore {
         data.answers is map && data.answers.size() <= 200 &&
         data.timeSpentSeconds is number && data.timeSpentSeconds >= 0 &&
         data.totalQuestions is number && data.totalQuestions >= 0 &&
-        data.score is number && data.score >= 0 &&
+        data.score is number &&
         data.maxMarks is number && data.maxMarks >= 0 &&
         (!('attemptedCount' in data) || (data.attemptedCount is number && data.attemptedCount >= 0)) &&
         (!('correctCount' in data) || (data.correctCount is number && data.correctCount >= 0)) &&
@@ -310,7 +311,7 @@ service cloud.firestore {
 
     // 3. Exam Apps & Syllabus
     match /apps/{appId} {
-      allow get: if isSignedIn() && isValidId(appId) && (existing().isActive == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(appId) && (isAdmin() || (resource != null && existing().isActive == true));
       allow list: if isSignedIn() && (existing().isActive == true || isAdminToken());
       allow create: if isAdmin() && isValidId(appId) && isValidExamApp(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(appId) && isValidExamApp(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
@@ -319,7 +320,7 @@ service cloud.firestore {
 
     // 4. Question Bank
     match /questions/{questionId} {
-      allow get: if isSignedIn() && isValidId(questionId) && (existing().status == 'active' || isAdmin());
+      allow get: if isSignedIn() && isValidId(questionId) && (isAdmin() || (resource != null && existing().status == 'active'));
       allow list: if isSignedIn() && (existing().status == 'active' || isAdminToken());
       allow create: if isAdmin() && isValidId(questionId) && isValidQuestion(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(questionId) && isValidQuestion(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
@@ -328,7 +329,7 @@ service cloud.firestore {
 
     // 5. Current Affairs
     match /current_affairs/{itemId} {
-      allow get: if isSignedIn() && isValidId(itemId) && (existing().status == 'published' || isAdmin());
+      allow get: if isSignedIn() && isValidId(itemId) && (isAdmin() || (resource != null && existing().status == 'published'));
       allow list: if isSignedIn() && (existing().status == 'published' || isAdminToken());
       allow create: if isAdmin() && isValidId(itemId) && isValidCurrentAffair(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(itemId) && isValidCurrentAffair(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
@@ -337,7 +338,11 @@ service cloud.firestore {
 
     // 6. Mock Tests
     match /mock_tests/{testId} {
-      allow get: if isSignedIn() && isValidId(testId) && (existing().isOfficial == true || existing().creatorUserId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(testId) && (
+        isAdmin() ||
+        (resource == null && isVerifiedUser()) ||
+        (resource != null && (existing().isOfficial == true || existing().creatorUserId == request.auth.uid))
+      );
       allow list: if isSignedIn() && (existing().isOfficial == true || existing().creatorUserId == request.auth.uid || isAdminToken());
 
       allow create: if isVerifiedUser() &&
@@ -360,12 +365,19 @@ service cloud.firestore {
           (existing().creatorUserId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'updatedAt']))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(testId) && (existing().creatorUserId == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(testId) && (
+        isAdmin() ||
+        (resource != null && existing().creatorUserId == request.auth.uid)
+      );
     }
 
     // 7. Mock Test Attempts (Terminal state locked once completed/submitted)
     match /mock_test_attempts/{attemptId} {
-      allow get: if isSignedIn() && isValidId(attemptId) && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(attemptId) && (
+        isAdmin() ||
+        (resource == null && isVerifiedUser()) ||
+        (resource != null && existing().userId == request.auth.uid)
+      );
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdminToken());
 
       allow create: if isVerifiedUser() &&
@@ -397,17 +409,25 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser() && isValidId(attemptId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(attemptId) && (
+        isAdmin() ||
+        (resource != null && existing().userId == request.auth.uid)
+      );
     }
 
     // 8. Bookmarks (Owner Only)
     match /bookmarks/{bookmarkId} {
-      allow get: if isSignedIn() && isValidId(bookmarkId) && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(bookmarkId) && (
+        isAdmin() ||
+        (resource == null && isVerifiedUser() && bookmarkId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && existing().userId == request.auth.uid)
+      );
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdminToken());
 
       allow create: if isVerifiedUser() &&
         isValidId(bookmarkId) &&
         isValidBookmark(incoming()) &&
+        incoming().id == bookmarkId &&
         incoming().userId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -424,12 +444,16 @@ service cloud.firestore {
           (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'content', 'updatedAt']))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(bookmarkId) && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(bookmarkId) && (
+        isAdmin() ||
+        (resource != null && existing().userId == request.auth.uid) ||
+        (resource == null && bookmarkId.matches('^' + request.auth.uid + '_.*'))
+      );
     }
 
-    // 9. Purchases (Owner Read, Verified Create, Admin-Only Update/Delete)
+    // 9. Purchases (Owner Read, Authenticated Create, Admin-Only Update/Delete)
     match /purchases/{purchaseId} {
-      allow get: if isSignedIn() && isValidId(purchaseId) && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(purchaseId) && (isAdmin() || (resource != null && existing().userId == request.auth.uid));
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdminToken());
 
       allow create: if isVerifiedUser() &&
@@ -452,7 +476,7 @@ service cloud.firestore {
 
     // 10. Posters & Promotions
     match /posters/{posterId} {
-      allow get: if isSignedIn() && isValidId(posterId) && (existing().status == 'active' || isAdmin());
+      allow get: if isSignedIn() && isValidId(posterId) && (isAdmin() || (resource != null && existing().status == 'active'));
       allow list: if isSignedIn() && (existing().status == 'active' || isAdminToken());
       allow create: if isAdmin() && isValidId(posterId) && isValidPoster(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(posterId) && isValidPoster(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
@@ -461,7 +485,7 @@ service cloud.firestore {
 
     // 11. Login Carousel Configurations
     match /login_carousel_configs/{configId} {
-      allow get: if isSignedIn() && isValidId(configId) && (existing().is_active == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(configId) && (isAdmin() || (resource != null && existing().is_active == true));
       allow list: if isSignedIn() && (existing().is_active == true || isAdminToken());
       allow create: if isAdmin() && isValidId(configId) && isValidCarouselConfig(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(configId) && isValidCarouselConfig(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
@@ -495,7 +519,7 @@ service cloud.firestore {
     }
 
     match /content_versions/{appId} {
-      allow get: if isSignedIn() && isValidId(appId) && (existing().isActive == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(appId) && (isAdmin() || resource == null || (resource != null && existing().isActive == true));
       allow list: if isSignedIn() && (existing().isActive == true || isAdminToken());
       allow create: if isAdmin() &&
         isValidId(appId) &&

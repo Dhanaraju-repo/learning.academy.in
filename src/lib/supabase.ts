@@ -14,6 +14,7 @@ import {
   signOut as firebaseSignOut,
   onAuthStateChanged,
   updateProfile,
+  sendEmailVerification,
 } from 'firebase/auth';
 import { auth as firebaseAuth, googleProvider } from './firebase';
 
@@ -50,8 +51,46 @@ export interface SupabaseAuthUser {
 }
 
 export interface SupabaseAuthCredential {
-  user: SupabaseAuthUser;
+  user: SupabaseAuthUser | null;
+  verificationRequired?: boolean;
+  email?: string;
   session?: any;
+}
+
+const STRICT_CLIENT_EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+export async function validateGenuineEmailOnServer(email: string): Promise<string> {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !STRICT_CLIENT_EMAIL_REGEX.test(cleanEmail)) {
+    const err = new Error('Please enter a valid, genuine email address.') as any;
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/validate-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+  } catch {
+    const err = new Error('Unable to verify email domain right now. Please try again or sign in with Google.') as any;
+    err.code = 'auth/email-validation-failed';
+    throw err;
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.valid) {
+    const err = new Error(
+      data?.reason || 'Only genuine, active email IDs are permitted to create an account or sign in.'
+    ) as any;
+    err.code = data?.code === 'INVALID_SYNTAX' ? 'auth/invalid-email' : 'auth/unverified-domain';
+    throw err;
+  }
+
+  return data.normalizedEmail || cleanEmail;
 }
 
 export function toAuthUser(user: User | any): SupabaseAuthUser | null {
@@ -131,7 +170,7 @@ export const supabaseAuthWrapper = {
   },
 
   async signInWithEmail(email: string, password: string): Promise<SupabaseAuthCredential> {
-    const cleanEmail = email.trim();
+    const cleanEmail = await validateGenuineEmailOnServer(email);
     const cred = await signInWithEmailAndPassword(firebaseAuth, cleanEmail, password);
 
     if (
@@ -146,19 +185,49 @@ export const supabaseAuthWrapper = {
       }
     }
 
+    try {
+      await cred.user.reload();
+    } catch {
+      // ignore reload network quirks if user object is fresh
+    }
+
+    if (!cred.user.emailVerified) {
+      try {
+        await sendEmailVerification(cred.user);
+      } catch {
+        // Ignore rate-limiting errors if a verification link was already dispatched recently
+      }
+      await firebaseSignOut(firebaseAuth);
+      const verifyErr = new Error(
+        `Email verification required: Please open the verification link sent to ${cleanEmail} before signing in. Uncreated or unverified email IDs cannot access the portal.`
+      ) as any;
+      verifyErr.code = 'auth/email-not-verified';
+      verifyErr.email = cleanEmail;
+      throw verifyErr;
+    }
+
     const wrapped = toAuthUser(cred.user)!;
     return { user: wrapped };
   },
 
   async signUpWithEmail(email: string, password: string, displayName?: string): Promise<SupabaseAuthCredential> {
-    const cleanEmail = email.trim();
+    const cleanEmail = await validateGenuineEmailOnServer(email);
     try {
       const cred = await createUserWithEmailAndPassword(firebaseAuth, cleanEmail, password);
       if (displayName && displayName.trim()) {
         await updateProfile(cred.user, { displayName: displayName.trim() });
       }
-      const wrapped = toAuthUser(cred.user)!;
-      return { user: wrapped };
+      try {
+        await sendEmailVerification(cred.user);
+      } finally {
+        // Always sign out immediately until the user clicks the real verification link in their inbox
+        await firebaseSignOut(firebaseAuth);
+      }
+      return {
+        user: null,
+        verificationRequired: true,
+        email: cleanEmail,
+      };
     } catch (err: any) {
       if (err?.code === 'auth/email-already-in-use') {
         try {
@@ -178,9 +247,35 @@ export const supabaseAuthWrapper = {
     }
   },
 
+  async resendVerificationEmail(
+    email: string,
+    password: string
+  ): Promise<{ alreadyVerified: boolean; sent: boolean; user?: SupabaseAuthUser }> {
+    const cleanEmail = await validateGenuineEmailOnServer(email);
+    const cred = await signInWithEmailAndPassword(firebaseAuth, cleanEmail, password);
+    try {
+      await cred.user.reload();
+    } catch {
+      // ignore
+    }
+    if (cred.user.emailVerified) {
+      return { alreadyVerified: true, sent: false, user: toAuthUser(cred.user)! };
+    }
+    try {
+      await sendEmailVerification(cred.user);
+    } finally {
+      await firebaseSignOut(firebaseAuth);
+    }
+    return { alreadyVerified: false, sent: true };
+  },
+
   async signInWithGoogle(): Promise<{ user?: SupabaseAuthUser; error?: string }> {
     try {
       const cred = await signInWithPopup(firebaseAuth, googleProvider);
+      if (!cred.user.email || !cred.user.emailVerified) {
+        await firebaseSignOut(firebaseAuth);
+        throw new Error('Only genuine, Google-verified email accounts are permitted to sign in.');
+      }
       const wrapped = toAuthUser(cred.user)!;
       return { user: wrapped };
     } catch (err: any) {
@@ -212,7 +307,8 @@ export const supabaseAuthWrapper = {
   },
 
   async resetPassword(email: string): Promise<void> {
-    await sendPasswordResetEmail(firebaseAuth, email.trim());
+    const cleanEmail = await validateGenuineEmailOnServer(email);
+    await sendPasswordResetEmail(firebaseAuth, cleanEmail);
   },
 
   async signOut(): Promise<void> {
@@ -222,6 +318,7 @@ export const supabaseAuthWrapper = {
     localStorage.removeItem('aspirant_user_uid');
     localStorage.removeItem('aspirant_user_phone');
     localStorage.removeItem('aspirant_user_logged_in');
+    localStorage.removeItem('aspirant_auth_user');
   },
 
   async updateUserProfile(updates: { displayName?: string; photoURL?: string }): Promise<SupabaseAuthUser | null> {
@@ -240,10 +337,13 @@ export const supabaseAuthWrapper = {
 };
 
 export const registerWithSupabaseEmailPassword = (email: string, pass: string, name?: string) =>
-  supabaseAuthWrapper.signUpWithEmail(email, pass, name).then((res) => res.user);
+  supabaseAuthWrapper.signUpWithEmail(email, pass, name);
 
 export const loginWithSupabaseEmailPassword = (email: string, pass: string) =>
   supabaseAuthWrapper.signInWithEmail(email, pass).then((res) => res.user);
+
+export const resendVerificationEmailForUser = (email: string, pass: string) =>
+  supabaseAuthWrapper.resendVerificationEmail(email, pass);
 
 export const resetSupabaseUserPassword = (email: string) =>
   supabaseAuthWrapper.resetPassword(email);

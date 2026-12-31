@@ -10,6 +10,7 @@ import {
   ReferenceStatStrip,
   computeSetsFromQuestions,
   computeTopicCompletionPercentage,
+  preloadCardImages,
 } from '../lib/subjectVisuals';
 import {
   hasActiveAppSubscription,
@@ -204,8 +205,21 @@ export default function StudentHome({
     });
   }, [appPosters, PREMIUM_POSTER_FALLBACK_IMAGES]);
 
-  const [subjectFilter, setSubjectFilter] = useState<'prelims' | 'mains'>('prelims');
+  const [subjectFilter, setSubjectFilter] = useState<'prelims' | 'mains'>(() => {
+    const hasPrelims = syllabusList.some(
+      (subj) => subj && (subj.category === 'prelims' || subj.category === 'both' || !subj.category)
+    );
+    const hasMains = syllabusList.some(
+      (subj) => subj && (subj.category === 'mains' || subj.category === 'both')
+    );
+    return !hasPrelims && hasMains ? 'mains' : 'prelims';
+  });
   const subjectsSectionRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (syllabusList.length === 0) return;
+    preloadCardImages(syllabusList.map((subj, idx) => getCuratedSubjectImage(subj, idx)));
+  }, [syllabusList]);
 
   // Seamless directional poster slide state [monotoneStep, direction] — eliminates dark gap & rewind
   const [[posterStep, slideDirection], setPosterSlide] = useState<[number, number]>([0, 1]);
@@ -652,7 +666,7 @@ export default function StudentHome({
         >
           <Bell className="h-5 w-5 group-hover:scale-110 transition-transform" />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-md border-2 border-white animate-pulse">
+            <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-md border-2 border-white">
               {unreadCount}
             </span>
           )}
@@ -1040,11 +1054,7 @@ export default function StudentHome({
                 </div>
               </div>
             ) : filteredSubjects.length > 0 ? (
-              <motion.div
-                key={subjectFilter}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              <div
                 className={isDesktopMode ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5' : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5'}
               >
                 {filteredSubjects.map((subj, idx) => {
@@ -1057,12 +1067,10 @@ export default function StudentHome({
                   const isFirstFree = isFirstSubjectFree(activeApp, subj.id);
 
                   return (
-                    <motion.div
+                    <div
                       key={subj.id}
-                      whileHover={{ y: -3, scale: 1.005 }}
-                      whileTap={{ scale: 0.99 }}
                       onClick={() => handleStartCard(subj.id)}
-                      className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg transition-all cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
+                      className={`${cardTheme.cardBgClass} rounded-2xl sm:rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-1.5 sm:p-2`}
                     >
                       {/* Prominent Bright Daylight Subject Image */}
                       <div className="relative h-52 sm:h-60 md:h-64 w-full overflow-hidden rounded-xl sm:rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -1114,10 +1122,10 @@ export default function StudentHome({
                           ]}
                         />
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
-              </motion.div>
+              </div>
             ) : (
               <div className="bg-white rounded-2xl p-8 text-center space-y-3 border border-dashed border-slate-300 shadow-xs">
                 <div className="h-12 w-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto text-xl font-black">

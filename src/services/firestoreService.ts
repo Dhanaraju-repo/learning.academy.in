@@ -539,17 +539,35 @@ export async function fetchBookmarksFromFirestore(_userId: string, appId?: strin
   }
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export async function saveBookmarkToFirestore(bookmark: any) {
   const fbUid = auth.currentUser?.uid;
   if (!fbUid) return bookmark;
 
-  const docId = sanitizeId(
-    bookmark.id || `${fbUid}_${bookmark.itemType}_${bookmark.itemId}`,
-    'bm'
-  );
+  const itemType = bookmark.itemType === 'current_affairs' ? 'current_affairs' : 'mcq';
+  const cleanItemId = sanitizeId(bookmark.itemId, 'item');
+  const rawPreferredId =
+    bookmark.id && String(bookmark.id).startsWith(`${fbUid}_`)
+      ? String(bookmark.id)
+      : `${fbUid}_${itemType}_${cleanItemId}`;
+  const docId = sanitizeId(rawPreferredId, 'bm');
   const path = `bookmarks/${docId}`;
   const ref = doc(db, 'bookmarks', docId);
-  const itemType = bookmark.itemType === 'current_affairs' ? 'current_affairs' : 'mcq';
 
   try {
     const existing = await getDoc(ref);
@@ -557,7 +575,7 @@ export async function saveBookmarkToFirestore(bookmark: any) {
       ? bookmark.collections.filter((c: any) => typeof c === 'string' && c.trim().length > 0).slice(0, 30)
       : [];
 
-    const contentPayload: Record<string, any> = {
+    const contentPayload: Record<string, any> = stripUndefinedDeep({
       question: bookmark.question || null,
       currentAffairs: bookmark.currentAffairs || null,
       examName: clampStr(bookmark.examName || '', 120),
@@ -579,7 +597,7 @@ export async function saveBookmarkToFirestore(bookmark: any) {
       wrongCount: Number(bookmark.wrongCount || 0),
       revisionCount: Number(bookmark.revisionCount || 0),
       lastRevisedAt: clampStr(bookmark.lastRevisedAt || '', 64),
-    };
+    });
 
     const title = clampStr(
       bookmark.title ||
@@ -587,7 +605,7 @@ export async function saveBookmarkToFirestore(bookmark: any) {
         bookmark.currentAffairs?.title ||
         'Saved Bookmark',
       300
-    );
+    ) || 'Saved Bookmark';
 
     if (existing.exists()) {
       await updateDoc(ref, {
@@ -602,7 +620,7 @@ export async function saveBookmarkToFirestore(bookmark: any) {
         userId: sanitizeId(fbUid),
         appId: sanitizeId(bookmark.appId || 'all', 'all'),
         itemType,
-        itemId: sanitizeId(bookmark.itemId, 'item'),
+        itemId: cleanItemId,
         title,
         notes: clampStr(bookmark.notes || '', 2000),
         content: contentPayload,
@@ -617,8 +635,12 @@ export async function saveBookmarkToFirestore(bookmark: any) {
 }
 
 export async function deleteBookmarkFromFirestore(id: string) {
-  if (!auth.currentUser) return true;
+  const fbUid = auth.currentUser?.uid;
+  if (!fbUid) return true;
   const cleanId = sanitizeId(id, 'bm');
+  if (!cleanId.startsWith(`${fbUid}_`) && !isCurrentUserVerifiedAdmin()) {
+    return true;
+  }
   const path = `bookmarks/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'bookmarks', cleanId));

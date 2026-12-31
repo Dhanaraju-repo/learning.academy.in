@@ -19,6 +19,7 @@ import {
   logoutUser,
   loginWithEmailPassword,
   AUTHORIZED_ADMIN_EMAIL,
+  auth,
 } from './lib/supabase';
 import {
   fetchMockTestsFromFirestore,
@@ -214,10 +215,9 @@ export default function App() {
     document.documentElement.lang = selectedLanguage;
   }, [selectedLanguage]);
 
-  // One Single Login across all 264 exam apps
+  // One Single Login across all 264 exam apps (strictly requires verified Firebase Auth session)
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('aspirant_user_logged_in') === 'true' ||
-           localStorage.getItem(`aspirant_user_logged_in_${activeAppId}`) === 'true';
+    return Boolean(auth.currentUser && auth.currentUser.emailVerified);
   });
 
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
@@ -283,7 +283,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges((firebaseUser) => {
       setIsAuthReady(true);
-      if (firebaseUser) {
+      if (firebaseUser && firebaseUser.emailVerified) {
         setCurrentUserUid(firebaseUser.uid);
         setCurrentUserEmail(firebaseUser.email || '');
         setCurrentUserName(firebaseUser.displayName || '');
@@ -316,12 +316,21 @@ export default function App() {
         setCurrentUserUid('');
         setCurrentUserEmail('');
         setCurrentUserName('');
+        clearAllLoginSessionFlags();
+        localStorage.removeItem('aspirant_user_email');
+        localStorage.removeItem('aspirant_user_uid');
+        localStorage.removeItem('aspirant_auth_user');
+        setIsLoggedIn(false);
       }
     });
     return () => unsubscribe();
   }, [activeAppId]);
 
   const handleUserLoginSuccess = () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      setIsLoggedIn(false);
+      return;
+    }
     localStorage.setItem(`aspirant_user_logged_in_${activeAppId}`, 'true');
     localStorage.setItem('aspirant_user_logged_in', 'true');
     setIsLoggedIn(true);
@@ -1303,6 +1312,16 @@ export default function App() {
   firestoreMockTests.forEach((t) => mergedMockTestMap.set(t.id, t));
   const effectiveMockTests = Array.from(mergedMockTestMap.values());
   const effectiveMockTestAttempts = firestoreMockAttempts.length > 0 ? firestoreMockAttempts : scopedFallbackMockAttempts;
+
+  // Wait briefly for Firebase Auth restoration when a returning session flag exists
+  if (!isLoggedIn && !isAuthReady && localStorage.getItem('aspirant_user_logged_in') === 'true') {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-gradient-to-br from-[#DCE8FF] via-[#EFE4FF] to-[#FCE9D4] text-stone-800 gap-3">
+        <RefreshCw className="w-7 h-7 animate-spin text-amber-600" />
+        <p className="text-sm font-bold tracking-wide">Verifying account session...</p>
+      </div>
+    );
+  }
 
   // If not logged in, show Desktop Login Screen (One Single Login for All Apps)
   if (!isLoggedIn) {

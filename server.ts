@@ -6,6 +6,7 @@ import Razorpay from "razorpay";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
+import dns from "node:dns/promises";
 import { authenticateBearerRequest, verifyFirebaseIdToken } from "./src/server/firebaseTokenVerifier.ts";
 import {
   DEFAULT_CONSOLIDATED_APP_ID,
@@ -2313,6 +2314,129 @@ async function verifyAdminSession(req: express.Request): Promise<{ email: string
 
   return null;
 }
+
+// 9.0 Genuine Email Domain & MX Validation Endpoint
+const DISPOSABLE_OR_FAKE_DOMAINS = new Set([
+  "example.com", "example.org", "example.net", "test.com", "test.in", "test.org",
+  "localhost", "localdomain", "invalid", "fake.com", "dummy.com", "aspirant.app",
+  "mailinator.com", "yopmail.com", "10minutemail.com", "10minutemail.net",
+  "tempmail.com", "temp-mail.org", "temp-mail.io", "guerrillamail.com",
+  "guerrillamail.org", "guerrillamailblock.com", "sharklasers.com", "grr.la",
+  "pokemail.net", "trashmail.com", "trashmail.net", "dispostable.com",
+  "throwawaymail.com", "getnada.com", "nada.email", "maildrop.cc", "mohmal.com",
+  "burnermail.io", "emailondeck.com", "fakeinbox.com", "mintemail.com",
+  "mytemp.email", "tempmailo.com", "tmpmail.org", "mailnesia.com",
+  "discard.email", "spambog.com", "anonbox.net", "emailfake.com",
+  "crazymailing.com", "tempail.com"
+]);
+
+const COMMON_EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  "gmai.com": "gmail.com",
+  "gmial.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "gnail.com": "gmail.com",
+  "gmaill.com": "gmail.com",
+  "gmail.co": "gmail.com",
+  "yaho.com": "yahoo.com",
+  "yahooo.com": "yahoo.com",
+  "yhoo.com": "yahoo.com",
+  "outlok.com": "outlook.com",
+  "outloo.com": "outlook.com",
+  "hotmal.com": "hotmail.com",
+  "hotmial.com": "hotmail.com",
+  "iclod.com": "icloud.com",
+  "icoud.com": "icloud.com",
+};
+
+const STRICT_EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+app.post("/api/auth/validate-email", async (req, res) => {
+  try {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!rawEmail || rawEmail.length > 254 || !STRICT_EMAIL_REGEX.test(rawEmail)) {
+      return res.status(400).json({
+        valid: false,
+        code: "INVALID_SYNTAX",
+        reason: "Please enter a valid, genuine email address.",
+      });
+    }
+
+    const atIdx = rawEmail.lastIndexOf("@");
+    const localPart = rawEmail.slice(0, atIdx);
+    const domain = rawEmail.slice(atIdx + 1);
+    const tld = domain.split(".").pop() || "";
+
+    if (
+      !localPart ||
+      localPart.length > 64 ||
+      localPart.startsWith(".") ||
+      localPart.endsWith(".") ||
+      localPart.includes("..") ||
+      tld.length < 2 ||
+      !/^[a-z]+$/i.test(tld)
+    ) {
+      return res.status(400).json({
+        valid: false,
+        code: "INVALID_SYNTAX",
+        reason: "Please enter a valid, genuine email address.",
+      });
+    }
+
+    if (COMMON_EMAIL_DOMAIN_TYPOS[domain]) {
+      return res.status(400).json({
+        valid: false,
+        code: "DOMAIN_TYPO",
+        reason: `Unrecognized email domain "${domain}". Did you mean "${localPart}@${COMMON_EMAIL_DOMAIN_TYPOS[domain]}"?`,
+      });
+    }
+
+    if (DISPOSABLE_OR_FAKE_DOMAINS.has(domain)) {
+      return res.status(400).json({
+        valid: false,
+        code: "DISPOSABLE_DOMAIN",
+        reason: "Temporary, test, or non-genuine email domains are not allowed. Please use a genuine personal or official email ID.",
+      });
+    }
+
+    const mxRecords = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(Object.assign(new Error("DNS lookup timed out"), { code: "ETIMEOUT" })), 4000)
+      ),
+    ]);
+
+    const hasValidMx = Array.isArray(mxRecords) && mxRecords.some((rec) => rec?.exchange && rec.exchange !== ".");
+    if (!hasValidMx) {
+      return res.status(400).json({
+        valid: false,
+        code: "NO_MAIL_SERVER",
+        reason: "This email domain does not have an active mail server. Only genuine, created email IDs can register or sign in.",
+      });
+    }
+
+    return res.json({
+      valid: true,
+      normalizedEmail: rawEmail,
+      domain,
+      hasMx: true,
+    });
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (["ENOTFOUND", "ENODATA", "ENOTIMP", "ESERVFAIL", "EREFUSED"].includes(code)) {
+      return res.status(400).json({
+        valid: false,
+        code: "NO_MAIL_SERVER",
+        reason: "This email domain does not exist or cannot receive emails. Only genuine email IDs are permitted.",
+      });
+    }
+    return res.status(400).json({
+      valid: false,
+      code: "VALIDATION_FAILED",
+      reason: "Unable to verify this email domain right now. Please enter a genuine email ID or use Google Sign-In.",
+    });
+  }
+});
 
 // 9.1 Google Sign-In Admin Authentication endpoint (Cryptographically verifies Firebase ID token)
 app.post("/api/admin/login-google", async (req, res) => {

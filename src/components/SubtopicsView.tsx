@@ -4,7 +4,7 @@ import {
   ArrowLeft, X, Crown, BookOpen, ArrowRight, Check,
   Layers, Zap, ChevronRight
 } from 'lucide-react';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { motion } from 'motion/react';
 import { getCuratedTopicImage, SmartCardImage } from '../lib/subjectVisuals';
 import { hasActiveAppSubscription, isFirstSubjectFree, ENTITLEMENTS_UPDATED_EVENT } from '../lib/subscriptionAccess';
 import BackButton from './ui/BackButton';
@@ -145,6 +145,25 @@ export default function SubtopicsView({
       localStorage.setItem(`syllabus_subtopics_active_tab_${activeApp?.id}_${topic?.id}`, activeTab);
     } catch (e) {}
   }, [activeTab, activeApp?.id, topic?.id]);
+
+  useEffect(() => {
+    if (topic?.hasPractice === false && (topic?.hasTheory || topic?.theoryContent)) {
+      setActiveTab('theory');
+      return;
+    }
+    if (initialTab) {
+      setActiveTab(initialTab);
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(`syllabus_subtopics_active_tab_${activeApp?.id}_${topic?.id}`);
+      if (saved === 'subtopics' || saved === 'sets' || saved === 'theory') {
+        setActiveTab(saved);
+        return;
+      }
+    } catch (e) {}
+    setActiveTab((topic?.hasTheory || topic?.theoryContent) && topic?.hasPractice === false ? 'theory' : 'sets');
+  }, [topic?.id, topic?.hasPractice, topic?.hasTheory, topic?.theoryContent, initialTab, activeApp?.id]);
 
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const [lockedItemTitle, setLockedItemTitle] = useState('');
@@ -339,7 +358,7 @@ export default function SubtopicsView({
     }
 
     return sets;
-  }, [allUsableQuestions, activeApp?.id, subjectId, unitId, topic?.id]);
+  }, [allUsableQuestions, activeApp?.id, subjectId, unitId, topic?.id, refreshVersion]);
 
   // Overall sets stats
   const completedSetsCount = setCardsList.filter(s => s.status === 'completed').length;
@@ -371,8 +390,9 @@ export default function SubtopicsView({
 
       let progressPercentage = isCompleted ? 100 : 0;
       try {
-        const subPracticeKey = `exam_practice_sub_${activeApp?.id}_${subjectId}_${unitId}_${topic?.id}_${subName}`;
-        const raw = localStorage.getItem(subPracticeKey);
+        const subPracticeKey = `exam_practice_${activeApp?.id}_${subjectId}_${unitId}_${topic?.id}_${subName}`;
+        const legacySubPracticeKey = `exam_practice_sub_${activeApp?.id}_${subjectId}_${unitId}_${topic?.id}_${subName}`;
+        const raw = localStorage.getItem(subPracticeKey) || localStorage.getItem(legacySubPracticeKey);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.selectedAnswers) {
@@ -394,7 +414,7 @@ export default function SubtopicsView({
         progressPercentage
       };
     });
-  }, [syllabusSubs, allUsableQuestions, activeApp?.id, subjectId, unitId, topic?.id]);
+  }, [syllabusSubs, allUsableQuestions, activeApp?.id, subjectId, unitId, topic?.id, refreshVersion]);
 
   const handleLaunchSet = (setItem: SetItemData) => {
     if (isLockedSet(setItem.setId)) {
@@ -532,16 +552,10 @@ export default function SubtopicsView({
         </div>
 
         {/* 3. CONTENT SECTION: THEORY, SETS OR SUBTOPICS VIEW */}
-        <AnimatePresence mode="wait">
-          {activeTab === 'theory' ? (() => {
+        {activeTab === 'theory' ? (() => {
             const theoryPair = getBilingualTheoryPair(topic, activeApp);
             return (
-              <motion.div
-                key="theory-view-content"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.18 }}
+              <div
                 className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-slate-200 shadow-xs space-y-6 text-slate-900"
               >
                 {/* Clean Bilingual Theory Header */}
@@ -625,17 +639,10 @@ export default function SubtopicsView({
                     </button>
                   </div>
                 )}
-              </motion.div>
+              </div>
             );
           })() : activeTab === 'sets' ? (
-            <motion.div
-              key="sets-view-list"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-              className="space-y-4"
-            >
+            <div className="space-y-4">
               {/* COMPACT GRID OF SET CARDS WITH SOLID BRIGHT CSS COLOURS */}
               {setCardsList.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-3.5">
@@ -650,15 +657,10 @@ export default function SubtopicsView({
                   const formattedRange = `${setItem.mcqCount} ${setItem.mcqCount === 1 ? 'Q' : 'Qs'} • Q${questionStartNo} - Q${questionEndNo}`;
 
                   return (
-                    <motion.div
+                    <div
                       key={`set-card-${setItem.setId}`}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.2, delay: idx * 0.03 }}
-                      whileHover={{ scale: 1.015, y: -1 }}
-                      whileTap={{ scale: 0.98 }}
                       onClick={() => handleLaunchSet(setItem)}
-                      className={`relative rounded-xl sm:rounded-2xl p-1.5 sm:p-3 border shadow-xs cursor-pointer flex flex-col justify-between transition-all duration-200 overflow-hidden group ${theme.cardBg} min-h-[56px] sm:min-h-[118px]`}
+                      className={`relative rounded-xl sm:rounded-2xl p-1.5 sm:p-3 border shadow-xs cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,box-shadow] duration-150 overflow-hidden group ${theme.cardBg} min-h-[56px] sm:min-h-[118px]`}
                     >
                       {/* Locked Overlay if Free User & Beyond Free Limit */}
                       {isSetLocked && (
@@ -712,7 +714,7 @@ export default function SubtopicsView({
                           </span>
                         )}
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -727,16 +729,9 @@ export default function SubtopicsView({
                   </p>
                 </div>
               )}
-            </motion.div>
+            </div>
           ) : (
-            <motion.div
-              key="subtopics-view-list"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-              className="space-y-3"
-            >
+            <div className="space-y-3">
               {subtopicsList.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 lg:gap-3.5">
                 {subtopicsList.map((subItem, idx) => {
@@ -779,15 +774,10 @@ export default function SubtopicsView({
                   }
 
                   return (
-                    <motion.div
+                    <div
                       key={subItem.id}
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.18, delay: idx * 0.02 }}
-                      whileHover={{ scale: 1.015, y: -1 }}
-                      whileTap={{ scale: 0.98 }}
                       onClick={() => handleLaunchSubtopicItem(subItem)}
-                      className={`relative rounded-xl sm:rounded-2xl p-2.5 sm:p-3 ${cardBg} shadow-sm border cursor-pointer flex flex-col justify-between transition-all duration-200 overflow-hidden group min-h-[108px] sm:min-h-[115px]`}
+                      className={`relative rounded-xl sm:rounded-2xl p-2.5 sm:p-3 ${cardBg} shadow-sm border cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,box-shadow] duration-150 overflow-hidden group min-h-[108px] sm:min-h-[115px]`}
                     >
                       {/* Locked Overlay for Premium Control */}
                       {isSubLocked && (
@@ -838,7 +828,7 @@ export default function SubtopicsView({
                           <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
                         </div>
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -853,9 +843,8 @@ export default function SubtopicsView({
                   </p>
                 </div>
               )}
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
 
         {/* Gorgeous Premium Lock Screen Modal */}
         {isLockModalOpen && (

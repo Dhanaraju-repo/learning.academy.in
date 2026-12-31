@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   FileText
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { AppConfig, Question, Subject, Unit, Topic } from '../../types';
 import { 
   getCuratedSubjectImage, 
@@ -18,7 +17,8 @@ import {
   getBrightCardTheme, 
   SmartCardImage, 
   ReferenceStatStrip, 
-  computeSetsFromQuestions 
+  computeSetsFromQuestions,
+  preloadCardImages,
 } from '../../lib/subjectVisuals';
 import LevelSetsView from '../LevelSetsView';
 import TheoryReaderModal from '../TheoryReaderModal';
@@ -134,6 +134,17 @@ export default function DesktopSyllabusView({
   const currentHeroImage = selectedUnit
     ? getCuratedUnitImage(selectedUnit, currentSubject.name, 0)
     : getCuratedSubjectImage(currentSubject, 0);
+
+  React.useEffect(() => {
+    const urls: string[] = [];
+    subjectUnits.forEach((unit, uIdx) => {
+      urls.push(getCuratedUnitImage(unit, currentSubject.name, uIdx));
+      (unit.topics || []).forEach((topic, tIdx) => {
+        urls.push(getCuratedTopicImage(topic, unit, currentSubject.name, tIdx));
+      });
+    });
+    preloadCardImages(urls);
+  }, [currentSubject.id, currentSubject.name, subjectUnits]);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto pb-16 font-sans">
@@ -254,19 +265,11 @@ export default function DesktopSyllabusView({
       </div>
 
       {/* 2. DYNAMIC CONTENT RENDERING: LEVEL 1 (UNITS VIEW) OR LEVEL 2 (TOPICS VIEW) */}
-      <AnimatePresence mode="wait">
-        {selectedUnit ? (
+      {selectedUnit ? (
           /* =========================================================================
              LEVEL 2: SELECTED UNIT'S TOPICS VIEW (WITH EXACT TOPIC CARD IMAGES)
              ========================================================================= */
-          <motion.div
-            key={`unit-${selectedUnit.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
+          <div className="space-y-6">
             {/* Unit Direct Sets Arena */}
             <LevelSetsView
               activeApp={activeApp}
@@ -306,12 +309,10 @@ export default function DesktopSyllabusView({
                   const hasTheory = (topic as any).hasTheory === true || !!(topic as any).theoryContent || !!(topic as any).theorySummary;
 
                   return (
-                    <motion.div
+                    <div
                       key={topic.id}
-                      whileHover={{ y: -4, scale: 1.006 }}
-                      whileTap={{ scale: 0.99 }}
                       onClick={() => onSelectSubtopic(currentSubject.id, selectedUnit.id, topic.id, topic.name)}
-                      className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl transition-all cursor-pointer flex flex-col group relative p-3 sm:p-4`}
+                      className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl hover:-translate-y-1 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-3 sm:p-4`}
                     >
                       {/* Prominent Bright Topic Image (Bigger & Wider for Desktop: h-60 sm:h-72 lg:h-80) */}
                       <div className="relative h-60 sm:h-72 md:h-80 w-full overflow-hidden rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -385,7 +386,7 @@ export default function DesktopSyllabusView({
                           <span>Start Practice Sets</span>
                         </button>
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -400,19 +401,12 @@ export default function DesktopSyllabusView({
                 </p>
               </div>
             )}
-          </motion.div>
+          </div>
         ) : (
           /* =========================================================================
              LEVEL 1: PRIMARY SUBJECT UNITS OVERVIEW (WITH EXACT UNIT CARD IMAGES)
              ========================================================================= */
-          <motion.div
-            key={`units-overview-${currentSubject.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
+          <div className="space-y-6">
             {/* Direct Subject Foundation Sets */}
             <LevelSetsView
               activeApp={activeApp}
@@ -456,12 +450,10 @@ export default function DesktopSyllabusView({
                   }
 
                   return (
-                    <motion.div
+                    <div
                       key={unit.id || uIdx}
-                      whileHover={{ y: -4, scale: 1.006 }}
-                      whileTap={{ scale: 0.99 }}
                       onClick={() => setSelectedUnitId(unit.id)}
-                      className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl transition-all cursor-pointer flex flex-col group relative p-3 sm:p-4`}
+                      className={`${cardTheme.cardBgClass} rounded-3xl overflow-hidden border-2 ${cardTheme.borderClass} shadow-md hover:shadow-xl hover:-translate-y-1 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 cursor-pointer flex flex-col group relative p-3 sm:p-4`}
                     >
                       {/* Prominent Bright Unit Image (Bigger & Wider for Desktop: h-60 sm:h-72 lg:h-80) */}
                       <div className="relative h-60 sm:h-72 md:h-80 w-full overflow-hidden rounded-2xl bg-sky-100 z-10 shrink-0">
@@ -520,7 +512,7 @@ export default function DesktopSyllabusView({
                           <ChevronRight className="w-4 h-4" />
                         </button>
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -535,9 +527,8 @@ export default function DesktopSyllabusView({
                 </p>
               </div>
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {/* Theory Reader Modal */}
       {readingTheoryTopic && (

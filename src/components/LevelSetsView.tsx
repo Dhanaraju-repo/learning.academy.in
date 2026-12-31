@@ -1,7 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { AppConfig, Question } from '../types';
 import { Layers, CheckCircle2, PlayCircle, Crown } from 'lucide-react';
-import { motion } from 'motion/react';
 import { hasActiveAppSubscription, isFirstSubjectFree, ENTITLEMENTS_UPDATED_EVENT } from '../lib/subscriptionAccess';
 
 interface LevelSetsViewProps {
@@ -162,9 +161,8 @@ export default function LevelSetsView({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 px-2 pb-8">
         {sets.map((set) => (
-          <motion.div
+          <div
             key={set.id}
-            whileHover={{ y: -2 }}
             onClick={() => {
               if (isSetLocked) {
                 onOpenSubscriptionPlans?.();
@@ -172,7 +170,7 @@ export default function LevelSetsView({
                 onSelectSet(set.id, set.name, set.questions);
               }
             }}
-            className={`relative group overflow-hidden rounded-2xl ${set.theme.bg} border-2 ${set.theme.border} p-4 transition-all shadow-sm cursor-pointer`}
+            className={`relative group overflow-hidden rounded-2xl ${set.theme.bg} border-2 ${set.theme.border} p-4 hover:-translate-y-0.5 active:scale-[0.99] transition-[transform,box-shadow,border-color] duration-150 shadow-sm cursor-pointer`}
           >
             {isSetLocked && (
               <div className="absolute inset-0 bg-white/90 backdrop-blur-[2px] rounded-2xl flex flex-col items-center justify-center p-2 text-center z-20">
@@ -214,7 +212,7 @@ export default function LevelSetsView({
                 Practice
               </button>
             </div>
-          </motion.div>
+          </div>
         ))}
       </div>
     </div>
